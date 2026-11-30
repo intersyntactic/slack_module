@@ -126,18 +126,12 @@ final class SlackReaction implements SlackNode, Withdrawable {
 ///
 /// Unannotated: every field is identity. The deletion itself is the node;
 /// the original message stays in the trajectory (nothing is ever erased).
+/// It names no one who deleted it, since Slack never does.
 final class SlackTombstone implements SlackNode {
-  const SlackTombstone({
-    required this.target,
-    required this.by,
-    required this.ts,
-  });
+  const SlackTombstone({required this.target, required this.ts});
 
   /// The message deleted.
   final TurnId target;
-
-  /// Who deleted it.
-  final ActorId by;
 
   /// When the deletion happened (Slack's event_ts).
   final String ts;

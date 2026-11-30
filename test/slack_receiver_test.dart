@@ -106,7 +106,7 @@ void main() {
       );
       final out = receiver.receive(
         _path,
-        SlackTombstone(target: targetId, by: _human, ts: '2'),
+        SlackTombstone(target: targetId, ts: '2'),
       );
       expect(out.wantsTurn, isFalse);
     });

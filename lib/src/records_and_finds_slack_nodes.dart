@@ -254,7 +254,7 @@ TurnId _mintId(SlackNode node) {
   ),
   SlackTombstone() => (
     'slack_tombstone',
-    {'by': node.by.toString(), 'target': node.target.toString(), 'ts': node.ts},
+    {'target': node.target.toString(), 'ts': node.ts},
   ),
   SlackEventRaw() => (
     'slack_event_raw',

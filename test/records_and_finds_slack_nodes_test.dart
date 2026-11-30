@@ -196,10 +196,7 @@ void main() {
         _path(),
         SlackReaction(target: msgId, emoji: 'thumbsup', by: _actor(), ts: '3'),
       );
-      final tombId = m.write(
-        _path(),
-        SlackTombstone(target: msgId, by: _actor(), ts: '4'),
-      );
+      final tombId = m.write(_path(), SlackTombstone(target: msgId, ts: '4'));
       final rawId = m.write(
         _path(),
         SlackEventRaw(
