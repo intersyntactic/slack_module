@@ -174,6 +174,20 @@ void main() {
       },
     );
 
+    test(
+      'an edit of a thread reply is looked up by the reply, on the thread',
+      () {
+        const reply = '1700000003.000300';
+        final (path, node) = parseEditedToSlackNode(
+          editEvent(previousTs: reply),
+          lookup: (SlackThread p, String ts) =>
+              p.threadTs == '1700000000.000100' && ts == reply ? priorId : null,
+        );
+        expect((node as SlackEdit).replaces, priorId);
+        expect(path.threadTs, '1700000000.000100');
+      },
+    );
+
     test('an edit is by its editor when Slack names one, else its poster', () {
       final (_, byEditor) = parseEditedToSlackNode(
         editEvent(editedBy: 'U0ADMIN'),
@@ -218,15 +232,15 @@ void main() {
       channel: channel,
       threadTs: '1700000000.000100',
     );
+    // A reply in [thread], so the located mission differs from the message.
+    const reply = '1700000003.000300';
     ({TurnId id, SlackThread path})? locateTarget(String c, String ts) =>
-        c == channel && ts == '1700000000.000100'
-        ? (id: targetId, path: thread)
-        : null;
+        c == channel && ts == reply ? (id: targetId, path: thread) : null;
 
     test('a delete located in the mirror becomes a SlackTombstone on the '
         'message\'s own mission, even when Slack named no thread', () {
       final (path, node) = parseDeletedToSlackNode(
-        deleteEvent(anchor: null),
+        deleteEvent(deletedTs: reply, anchor: null),
         locate: locateTarget,
       );
       expect(node, isA<SlackTombstone>());

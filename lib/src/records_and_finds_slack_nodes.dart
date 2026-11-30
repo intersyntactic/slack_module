@@ -42,15 +42,15 @@ abstract interface class RecordsAndFindsSlackNodes {
   TurnId idFor(SlackNode node);
 
   /// The [TurnId] on [path] whose node's Slack `ts` equals [ts], or null if
-  /// no such node is in the mirror. Used by `gate_parser.dart`'s
-  /// [SlackMessageLookup] to anchor edits and tombstones to the message they
-  /// replace or remove. O(1): a flat `(channel, ts)` lookup, restricted to
-  /// [path]'s channel.
+  /// no such node is in the mirror. Backs `gate_parser.dart`'s
+  /// [SlackMessageLookup], which anchors an edit to the message it replaces;
+  /// a delete is placed by [locate] instead. O(1): a flat `(channel, ts)`
+  /// lookup, restricted to [path]'s channel.
   ///
   /// Only matches shapes that carry a channel of their own (`SlackMessage`,
   /// `SlackEdit`, `SlackEventRaw`) — see [locate]. In practice the target of
-  /// an edit or tombstone is always a message, so this is no narrower than
-  /// what callers need.
+  /// an edit is always a message, so this is no narrower than what callers
+  /// need.
   TurnId? find(SlackThread path, String ts);
 
   /// Reverse index: the node at `(channel, ts)`, with the mission it's on.
