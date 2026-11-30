@@ -182,27 +182,32 @@ void main() {
       expect((byEditor as SlackEdit).by.toString(), 'slack:$team/U0ADMIN');
     });
 
-    test('an edit with no lookup falls back to SlackEventRaw', () {
-      final (_, node) = parseEditedToSlackNode(editEvent());
+    test('an edit the mirror can\'t find falls back to SlackEventRaw, by its '
+        'author', () {
+      final (_, node) = parseEditedToSlackNode(
+        editEvent(),
+        lookup: (_, _) => null,
+      );
       expect(node, isA<SlackEventRaw>());
       final r = node as SlackEventRaw;
       expect(r.slackEventType, 'message');
+      expect(r.by.toString(), 'slack:$team/$user');
       // Faithful mirror: the raw payload is the whole inner event.
       final decoded = jsonDecode(r.rawPayload) as Map;
       expect(decoded['subtype'], 'message_changed');
     });
 
-    test('an edit with a lookup miss, or no text, falls back to raw', () {
-      final (_, missed) = parseEditedToSlackNode(
-        editEvent(),
-        lookup: (_, _) => null,
-      );
+    test('an edit with no text, or naming no person, falls back to raw', () {
       final (_, textless) = parseEditedToSlackNode(
         editEvent(newText: null),
         lookup: findPrior,
       );
-      expect(missed, isA<SlackEventRaw>());
+      final (_, byABot) = parseEditedToSlackNode(
+        editEvent(author: null),
+        lookup: findPrior,
+      );
       expect(textless, isA<SlackEventRaw>());
+      expect(byABot, isA<SlackEventRaw>());
     });
   });
 
@@ -235,8 +240,12 @@ void main() {
         'its thread, else on the message', () {
       final (onThread, node) = parseDeletedToSlackNode(
         deleteEvent(anchor: '1699999999.000001'),
+        locate: (_, _) => null,
       );
-      final (onMessage, _) = parseDeletedToSlackNode(deleteEvent(anchor: null));
+      final (onMessage, _) = parseDeletedToSlackNode(
+        deleteEvent(anchor: null),
+        locate: (_, _) => null,
+      );
       expect(node, isA<SlackEventRaw>());
       expect((node as SlackEventRaw).slackEventType, 'message');
       expect(onThread.threadTs, '1699999999.000001');
@@ -328,18 +337,13 @@ void main() {
       expect(r.by.toString(), 'slack:$team/$user');
     });
 
-    test('reaction_added with no locate falls back to SlackEventRaw', () {
-      final (path, node) = parseReactionAddedToSlackNode(reactionAddedEvent());
-      // Best-effort SlackThread: targetTs is used as the thread anchor.
-      expect(path.threadTs, '1700000000.000100');
-      expect(node, isA<SlackEventRaw>());
-    });
-
     test('reaction_added with a locate-miss falls back to SlackEventRaw', () {
-      final (_, node) = parseReactionAddedToSlackNode(
+      final (path, node) = parseReactionAddedToSlackNode(
         reactionAddedEvent(),
         locate: (_, _) => null,
       );
+      // Best-effort SlackThread: targetTs is used as the thread anchor.
+      expect(path.threadTs, '1700000000.000100');
       expect(node, isA<SlackEventRaw>());
     });
 

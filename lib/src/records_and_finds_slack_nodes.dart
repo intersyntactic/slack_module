@@ -240,7 +240,6 @@ TurnId _mintId(SlackNode node) {
       'channel': node.channel,
       'edit_ts': node.editTs,
       'new_text': node.newText,
-      'replaces': node.replaces.toString(),
     },
   ),
   SlackReaction() => (
