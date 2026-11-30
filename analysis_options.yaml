@@ -2,7 +2,7 @@ include: package:lints/recommended.yaml
 
 plugins:
   is_lint_rules:
-    version: ^0.1.0
+    version: ^0.1.4
     diagnostics:
       # Off for now: 10 findings (no_dynamic) and 14 (no_cast_from_untyped),
       # all in slack_client.dart and gate_parser.dart's reading of Slack's
