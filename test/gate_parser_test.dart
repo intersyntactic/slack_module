@@ -150,17 +150,25 @@ void main() {
 
   group('edits', () {
     final priorId = TurnId.of(Uint8List.fromList([1, 2, 3]));
-    TurnId? findPrior(SlackThread p, String ts) =>
-        p.threadTs == '1700000000.000100' && ts == '1700000000.000100'
-        ? priorId
+    // Where the mirror filed the root and a reply: both on the root's thread.
+    const root = '1700000000.000100';
+    const reply = '1700000003.000300';
+    final thread = SlackThread(
+      workspace: team,
+      channel: channel,
+      threadTs: root,
+    );
+    ({TurnId id, SlackThread path})? findPrior(String c, String ts) =>
+        c == channel && (ts == root || ts == reply)
+        ? (id: priorId, path: thread)
         : null;
 
     test(
-      'an edit resolved by lookup becomes a SlackEdit, at the edit\'s ts',
+      'an edit resolved by locate becomes a SlackEdit, at the edit\'s ts',
       () {
         final (path, node) = parseEditedToSlackNode(
           editEvent(),
-          lookup: findPrior,
+          locate: findPrior,
         );
 
         expect(node, isA<SlackEdit>());
@@ -175,23 +183,33 @@ void main() {
     );
 
     test(
-      'an edit of a thread reply is looked up by the reply, on the thread',
+      'an edit of a thread reply is located by the reply, on the thread',
       () {
-        const reply = '1700000003.000300';
         final (path, node) = parseEditedToSlackNode(
           editEvent(previousTs: reply),
-          lookup: (SlackThread p, String ts) =>
-              p.threadTs == '1700000000.000100' && ts == reply ? priorId : null,
+          locate: findPrior,
         );
         expect((node as SlackEdit).replaces, priorId);
-        expect(path.threadTs, '1700000000.000100');
+        expect(path, thread);
       },
     );
+
+    test('an edit naming a thread other than the one its message was filed '
+        'under lands on the message\'s own mission', () {
+      // The event's anchor is the reply itself, as when Slack sends no
+      // thread_ts and the relay falls back to the message's own ts.
+      final (path, node) = parseEditedToSlackNode(
+        editEvent(previousTs: reply, anchor: reply),
+        locate: findPrior,
+      );
+      expect((node as SlackEdit).replaces, priorId);
+      expect(path, thread);
+    });
 
     test('an edit is by its editor when Slack names one, else its poster', () {
       final (_, byEditor) = parseEditedToSlackNode(
         editEvent(editedBy: 'U0ADMIN'),
-        lookup: findPrior,
+        locate: findPrior,
       );
       expect((byEditor as SlackEdit).by.toString(), 'slack:$team/U0ADMIN');
     });
@@ -200,7 +218,7 @@ void main() {
         'author', () {
       final (_, node) = parseEditedToSlackNode(
         editEvent(),
-        lookup: (_, _) => null,
+        locate: (_, _) => null,
       );
       expect(node, isA<SlackEventRaw>());
       final r = node as SlackEventRaw;
@@ -214,11 +232,11 @@ void main() {
     test('an edit with no text, or naming no person, falls back to raw', () {
       final (_, textless) = parseEditedToSlackNode(
         editEvent(newText: null),
-        lookup: findPrior,
+        locate: findPrior,
       );
       final (_, byABot) = parseEditedToSlackNode(
         editEvent(author: null),
-        lookup: findPrior,
+        locate: findPrior,
       );
       expect(textless, isA<SlackEventRaw>());
       expect(byABot, isA<SlackEventRaw>());

@@ -41,18 +41,6 @@ abstract interface class RecordsAndFindsSlackNodes {
   /// checking `nodeAt(idFor(node))` before writing.
   TurnId idFor(SlackNode node);
 
-  /// The [TurnId] on [path] whose node's Slack `ts` equals [ts], or null if
-  /// no such node is in the mirror. Backs `gate_parser.dart`'s
-  /// [SlackMessageLookup], which anchors an edit to the message it replaces;
-  /// a delete is placed by [locate] instead. O(1): a flat `(channel, ts)`
-  /// lookup, restricted to [path]'s channel.
-  ///
-  /// Only matches shapes that carry a channel of their own (`SlackMessage`,
-  /// `SlackEdit`, `SlackEventRaw`) — see [locate]. In practice the target of
-  /// an edit is always a message, so this is no narrower than what callers
-  /// need.
-  TurnId? find(SlackThread path, String ts);
-
   /// Reverse index: the node at `(channel, ts)`, with the mission it's on.
   /// O(1) lookup against a map maintained on write. Covers shapes that carry
   /// a channel directly — `SlackMessage`, `SlackEdit`, `SlackEventRaw`; a
@@ -151,15 +139,6 @@ final class InMemoryRecordsAndFindsSlackNodes
 
   @override
   SlackNode? nodeAt(TurnId id) => _nodes[id]?.node;
-
-  @override
-  TurnId? find(SlackThread path, String ts) {
-    final id = _byChannelTs['${path.channel}\u0000$ts'];
-    if (id == null) return null;
-    final entry = _nodes[id];
-    if (entry == null || entry.path != path) return null;
-    return id;
-  }
 
   @override
   ({TurnId id, SlackThread path})? locate(String channel, String ts) {

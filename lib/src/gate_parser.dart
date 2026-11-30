@@ -16,8 +16,8 @@
 ///   - a [relay.SlackMessage] with any `subtype` → `SlackEventRaw` carrying
 ///     the full inner event as JSON.
 ///   - a [relay.SlackMessageEdited] → `SlackEdit`, by
-///     [parseEditedToSlackNode], iff its lookup resolves the edited
-///     message's `TurnId`. On a miss the event falls back to
+///     [parseEditedToSlackNode], on the edited message's own mission, iff its
+///     locate finds that message. On a miss the event falls back to
 ///     `SlackEventRaw`, so the mirror keeps what Slack sent.
 ///   - a [relay.SlackMessageDeleted] → `SlackTombstone`, by
 ///     [parseDeletedToSlackNode], iff its locate finds the deleted message;
@@ -51,16 +51,12 @@ import 'slack_thread.dart';
 import 'shapes.dart';
 import 'slack_actor_id.dart';
 
-/// Resolves the `TurnId` of a prior Slack message by its `(path, ts)`, or
-/// returns null if the mirror has no record of it. Typically backed by the
-/// mirror itself. A null return is not an error: the parser falls back to
-/// `SlackEventRaw` so nothing is dropped. Used by the edit path.
-typedef SlackMessageLookup = TurnId? Function(SlackThread path, String ts);
-
 /// Resolves `(channel, ts)` to the mirrored node's id and the mission it
-/// sits on, in one query. Used by the reaction and delete paths: neither
-/// event reliably names a thread, so the mission can only be learned from a
-/// mirror index.
+/// sits on, in one query, or null when the mirror has no record of it.
+/// Used by the reaction, edit and delete paths: none of those events
+/// reliably names the thread the message was filed under, so its mission is
+/// learned from the mirror. A null return is not an error: the parser falls
+/// back to `SlackEventRaw` so nothing is dropped.
 typedef SlackChannelTsLocate = ({TurnId id, SlackThread path})? Function(
   String channel,
   String ts,
@@ -115,29 +111,35 @@ typedef SlackReactionFinder = TurnId? Function({
   return (path, _raw(raw, channel, anchor, workspace));
 }
 
-/// Turns a [relay.SlackMessageEdited] into a `SlackEdit` on its thread, by
-/// whoever Slack says edited it, else the person who posted it. Falls back to
-/// `SlackEventRaw` when [lookup] can't find the edited message, or the edit
-/// has no text or names no person, as a bot's own edit may not: a bot's post
-/// with no user is raw too, so there is no `SlackMessage` for it to edit.
+/// Turns a [relay.SlackMessageEdited] into a `SlackEdit` on the edited
+/// message's own mission, found by [locate] as a delete's is, so the edit
+/// lands where the message was filed whatever thread the event names. It is
+/// by whoever Slack says edited it, else the person who posted it. Falls back
+/// to `SlackEventRaw` when the mirror has no such message, or the edit has no
+/// text or names no person, as a bot's own edit may not: a bot's post with no
+/// user is raw too, so there is no `SlackMessage` for it to edit. A raw
+/// fallback sits on the message's mission when the mirror has it, else on the
+/// thread the event names.
 (SlackThread, SlackNode) parseEditedToSlackNode(
   relay.SlackMessageEdited event, {
-  required SlackMessageLookup lookup,
+  required SlackChannelTsLocate locate,
 }) {
   final (workspace, channel) = (event.workspace, event.channel);
-  final path = SlackThread(
-    workspace: workspace,
-    channel: channel,
-    threadTs: event.threadTs,
-  );
+  final hit = locate(channel, event.messageTs);
+  final path =
+      hit?.path ??
+      SlackThread(
+        workspace: workspace,
+        channel: channel,
+        threadTs: event.threadTs,
+      );
   final by = event.editedBy ?? event.author;
   final text = event.text;
-  final replaced = lookup(path, event.messageTs);
-  if (by == null || text == null || replaced == null) {
+  if (by == null || text == null || hit == null) {
     final raw = _raw(
       event.rawEvent,
       channel,
-      event.threadTs,
+      path.threadTs,
       workspace,
       userId: by,
     );
@@ -146,7 +148,7 @@ typedef SlackReactionFinder = TurnId? Function({
   return (
     path,
     SlackEdit(
-      replaces: replaced,
+      replaces: hit.id,
       channel: channel,
       editTs: event.editTs,
       by: SlackActorId.forWorkspace(workspaceId: workspace, userId: by),
