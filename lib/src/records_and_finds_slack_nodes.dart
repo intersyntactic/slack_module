@@ -41,18 +41,6 @@ abstract interface class RecordsAndFindsSlackNodes {
   /// checking `nodeAt(idFor(node))` before writing.
   TurnId idFor(SlackNode node);
 
-  /// The [TurnId] on [path] whose node's Slack `ts` equals [ts], or null if
-  /// no such node is in the mirror. Used by `gate_parser.dart`'s
-  /// [SlackMessageLookup] to anchor edits and tombstones to the message they
-  /// replace or remove. O(1): a flat `(channel, ts)` lookup, restricted to
-  /// [path]'s channel.
-  ///
-  /// Only matches shapes that carry a channel of their own (`SlackMessage`,
-  /// `SlackEdit`, `SlackEventRaw`) — see [locate]. In practice the target of
-  /// an edit or tombstone is always a message, so this is no narrower than
-  /// what callers need.
-  TurnId? find(SlackThread path, String ts);
-
   /// Reverse index: the node at `(channel, ts)`, with the mission it's on.
   /// O(1) lookup against a map maintained on write. Covers shapes that carry
   /// a channel directly — `SlackMessage`, `SlackEdit`, `SlackEventRaw`; a
@@ -153,15 +141,6 @@ final class InMemoryRecordsAndFindsSlackNodes
   SlackNode? nodeAt(TurnId id) => _nodes[id]?.node;
 
   @override
-  TurnId? find(SlackThread path, String ts) {
-    final id = _byChannelTs['${path.channel}\u0000$ts'];
-    if (id == null) return null;
-    final entry = _nodes[id];
-    if (entry == null || entry.path != path) return null;
-    return id;
-  }
-
-  @override
   ({TurnId id, SlackThread path})? locate(String channel, String ts) {
     final id = _byChannelTs['$channel\u0000$ts'];
     if (id == null) return null;
@@ -240,7 +219,6 @@ TurnId _mintId(SlackNode node) {
       'channel': node.channel,
       'edit_ts': node.editTs,
       'new_text': node.newText,
-      'replaces': node.replaces.toString(),
     },
   ),
   SlackReaction() => (
@@ -254,7 +232,7 @@ TurnId _mintId(SlackNode node) {
   ),
   SlackTombstone() => (
     'slack_tombstone',
-    {'by': node.by.toString(), 'target': node.target.toString(), 'ts': node.ts},
+    {'target': node.target.toString(), 'ts': node.ts},
   ),
   SlackEventRaw() => (
     'slack_event_raw',

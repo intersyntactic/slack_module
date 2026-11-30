@@ -34,17 +34,23 @@ relay.SlackMessage messageEvent({
   },
 );
 
-relay.SlackMessage editEvent({
+relay.SlackMessageEdited editEvent({
   String editTs = '1700000005.000200',
-  String newText = 'hello (edited)',
+  String? newText = 'hello (edited)',
   String previousTs = '1700000000.000100',
   String anchor = '1700000000.000100',
-}) => relay.SlackMessage(
+  String? author = user,
+  String? editedBy,
+}) => relay.SlackMessageEdited(
   workspace: team,
   channel: channel,
   threadTs: anchor,
-  eventTs: editTs,
-  subtype: relay.SlackMessageSubtype.messageChanged,
+  messageTs: previousTs,
+  editTs: editTs,
+  author: author,
+  editedBy: editedBy,
+  text: newText,
+  previousText: 'hello',
   rawEvent: {
     'type': 'message',
     'subtype': 'message_changed',
@@ -65,17 +71,18 @@ relay.SlackMessage editEvent({
   },
 );
 
-relay.SlackMessage deleteEvent({
+relay.SlackMessageDeleted deleteEvent({
   String deleteTs = '1700000006.000300',
   String deletedTs = '1700000000.000100',
-  String anchor = '1700000000.000100',
-}) => relay.SlackMessage(
+  String? anchor = '1700000000.000100',
+}) => relay.SlackMessageDeleted(
   workspace: team,
   channel: channel,
   threadTs: anchor,
-  user: user,
-  eventTs: deleteTs,
-  subtype: relay.SlackMessageSubtype.messageDeleted,
+  deletedTs: deletedTs,
+  deletionTs: deleteTs,
+  previousAuthor: user,
+  previousText: 'hello',
   rawEvent: {
     'type': 'message',
     'subtype': 'message_deleted',
@@ -142,92 +149,139 @@ void main() {
   });
 
   group('edits', () {
-    test('a message_changed resolved by lookup becomes a SlackEdit', () {
-      final priorId = TurnId.of(Uint8List.fromList([1, 2, 3]));
-      final (path, node) = parseMessageToSlackNode(
-        editEvent(),
-        lookup: (SlackThread p, String ts) =>
-            p.threadTs == '1700000000.000100' && ts == '1700000000.000100'
-            ? priorId
-            : null,
-      );
+    final priorId = TurnId.of(Uint8List.fromList([1, 2, 3]));
+    // Where the mirror filed the root and a reply: both on the root's thread.
+    const root = '1700000000.000100';
+    const reply = '1700000003.000300';
+    final thread = SlackThread(
+      workspace: team,
+      channel: channel,
+      threadTs: root,
+    );
+    ({TurnId id, SlackThread path})? findPrior(String c, String ts) =>
+        c == channel && (ts == root || ts == reply)
+        ? (id: priorId, path: thread)
+        : null;
 
-      expect(node, isA<SlackEdit>());
-      final e = node as SlackEdit;
-      expect(e.replaces, priorId);
-      expect(e.channel, channel);
-      expect(e.editTs, '1700000000.000100');
-      expect(e.newText, 'hello (edited)');
-      expect(e.by.toString(), 'slack:$team/$user');
-      expect(path.threadTs, '1700000000.000100');
+    test(
+      'an edit resolved by locate becomes a SlackEdit, at the edit\'s ts',
+      () {
+        final (path, node) = parseEditedToSlackNode(
+          editEvent(),
+          locate: findPrior,
+        );
+
+        expect(node, isA<SlackEdit>());
+        final e = node as SlackEdit;
+        expect(e.replaces, priorId);
+        expect(e.channel, channel);
+        expect(e.editTs, '1700000005.000200');
+        expect(e.newText, 'hello (edited)');
+        expect(e.by.toString(), 'slack:$team/$user');
+        expect(path.threadTs, '1700000000.000100');
+      },
+    );
+
+    test(
+      'an edit of a thread reply is located by the reply, on the thread',
+      () {
+        final (path, node) = parseEditedToSlackNode(
+          editEvent(previousTs: reply),
+          locate: findPrior,
+        );
+        expect((node as SlackEdit).replaces, priorId);
+        expect(path, thread);
+      },
+    );
+
+    test('an edit naming a thread other than the one its message was filed '
+        'under lands on the message\'s own mission', () {
+      // The event's anchor is the reply itself, as when Slack sends no
+      // thread_ts and the relay falls back to the message's own ts.
+      final (path, node) = parseEditedToSlackNode(
+        editEvent(previousTs: reply, anchor: reply),
+        locate: findPrior,
+      );
+      expect((node as SlackEdit).replaces, priorId);
+      expect(path, thread);
     });
 
-    test('a message_changed with no lookup falls back to SlackEventRaw', () {
-      final (_, node) = parseMessageToSlackNode(editEvent());
+    test('an edit is by its editor when Slack names one, else its poster', () {
+      final (_, byEditor) = parseEditedToSlackNode(
+        editEvent(editedBy: 'U0ADMIN'),
+        locate: findPrior,
+      );
+      expect((byEditor as SlackEdit).by.toString(), 'slack:$team/U0ADMIN');
+    });
+
+    test('an edit the mirror can\'t find falls back to SlackEventRaw, by its '
+        'author', () {
+      final (_, node) = parseEditedToSlackNode(
+        editEvent(),
+        locate: (_, _) => null,
+      );
       expect(node, isA<SlackEventRaw>());
       final r = node as SlackEventRaw;
       expect(r.slackEventType, 'message');
+      expect(r.by.toString(), 'slack:$team/$user');
       // Faithful mirror: the raw payload is the whole inner event.
       final decoded = jsonDecode(r.rawPayload) as Map;
       expect(decoded['subtype'], 'message_changed');
     });
 
-    test(
-      'a message_changed with a lookup that returns null falls back to raw',
-      () {
-        final (_, node) = parseMessageToSlackNode(
-          editEvent(),
-          lookup: (_, _) => null,
-        );
-        expect(node, isA<SlackEventRaw>());
-      },
-    );
+    test('an edit with no text, or naming no person, falls back to raw', () {
+      final (_, textless) = parseEditedToSlackNode(
+        editEvent(newText: null),
+        locate: findPrior,
+      );
+      final (_, byABot) = parseEditedToSlackNode(
+        editEvent(author: null),
+        locate: findPrior,
+      );
+      expect(textless, isA<SlackEventRaw>());
+      expect(byABot, isA<SlackEventRaw>());
+    });
   });
 
   group('tombstones', () {
-    test('a message_deleted resolved by lookup becomes a SlackTombstone', () {
-      final targetId = TurnId.of(Uint8List.fromList([4, 5, 6]));
-      final (_, node) = parseMessageToSlackNode(
-        deleteEvent(),
-        lookup: (SlackThread p, String ts) =>
-            p.threadTs == '1700000000.000100' && ts == '1700000000.000100'
-            ? targetId
-            : null,
+    final targetId = TurnId.of(Uint8List.fromList([4, 5, 6]));
+    final thread = SlackThread(
+      workspace: team,
+      channel: channel,
+      threadTs: '1700000000.000100',
+    );
+    // A reply in [thread], so the located mission differs from the message.
+    const reply = '1700000003.000300';
+    ({TurnId id, SlackThread path})? locateTarget(String c, String ts) =>
+        c == channel && ts == reply ? (id: targetId, path: thread) : null;
+
+    test('a delete located in the mirror becomes a SlackTombstone on the '
+        'message\'s own mission, even when Slack named no thread', () {
+      final (path, node) = parseDeletedToSlackNode(
+        deleteEvent(deletedTs: reply, anchor: null),
+        locate: locateTarget,
       );
       expect(node, isA<SlackTombstone>());
       final t = node as SlackTombstone;
       expect(t.target, targetId);
-      expect(t.by.toString(), 'slack:$team/$user');
       expect(t.ts, '1700000006.000300');
+      expect(path.threadTs, thread.threadTs);
     });
 
-    test('a message_deleted with no lookup falls back to SlackEventRaw', () {
-      final (_, node) = parseMessageToSlackNode(deleteEvent());
-      expect(node, isA<SlackEventRaw>());
-      final r = node as SlackEventRaw;
-      expect(r.slackEventType, 'message');
-    });
-
-    test('a message_deleted missing both deleted_ts and previous_message falls '
-        'back to SlackEventRaw', () {
-      final d = deleteEvent();
-      final raw = Map<String, Object?>.from(d.rawEvent);
-      raw.remove('deleted_ts');
-      raw.remove('previous_message');
-      final stripped = relay.SlackMessage(
-        workspace: d.workspace,
-        channel: d.channel,
-        threadTs: d.threadTs,
-        user: d.user,
-        eventTs: d.eventTs,
-        subtype: d.subtype,
-        rawEvent: raw,
+    test('a delete the mirror can\'t locate falls back to SlackEventRaw, on '
+        'its thread, else on the message', () {
+      final (onThread, node) = parseDeletedToSlackNode(
+        deleteEvent(anchor: '1699999999.000001'),
+        locate: (_, _) => null,
       );
-      final (_, node) = parseMessageToSlackNode(
-        stripped,
-        lookup: (_, _) => TurnId.of(Uint8List.fromList([9, 9])),
+      final (onMessage, _) = parseDeletedToSlackNode(
+        deleteEvent(anchor: null),
+        locate: (_, _) => null,
       );
       expect(node, isA<SlackEventRaw>());
+      expect((node as SlackEventRaw).slackEventType, 'message');
+      expect(onThread.threadTs, '1699999999.000001');
+      expect(onMessage.threadTs, '1700000000.000100');
     });
   });
 
@@ -315,18 +369,13 @@ void main() {
       expect(r.by.toString(), 'slack:$team/$user');
     });
 
-    test('reaction_added with no locate falls back to SlackEventRaw', () {
-      final (path, node) = parseReactionAddedToSlackNode(reactionAddedEvent());
-      // Best-effort SlackThread: targetTs is used as the thread anchor.
-      expect(path.threadTs, '1700000000.000100');
-      expect(node, isA<SlackEventRaw>());
-    });
-
     test('reaction_added with a locate-miss falls back to SlackEventRaw', () {
-      final (_, node) = parseReactionAddedToSlackNode(
+      final (path, node) = parseReactionAddedToSlackNode(
         reactionAddedEvent(),
         locate: (_, _) => null,
       );
+      // Best-effort SlackThread: targetTs is used as the thread anchor.
+      expect(path.threadTs, '1700000000.000100');
       expect(node, isA<SlackEventRaw>());
     });
 

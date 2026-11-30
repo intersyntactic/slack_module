@@ -3,7 +3,11 @@ import 'dart:typed_data';
 import 'package:is_annotation_shapes/is_annotation_shapes.dart'
     show ApprovedVerdict, HeldOffVerdict, VerdictOnShownMessage;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show ConversationKind, RepliesWithPinnedBodyFields, UserSaid;
+    show
+        AddressInExternalSystem,
+        ConversationKind,
+        RepliesWithPinnedBodyFields,
+        UserSaid;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_shapes/is_shapes.dart' show ActorId;
 import 'package:is_slack_relay/is_slack_relay.dart' as relay;
@@ -136,7 +140,10 @@ final class SlackEventTranslator
           to: to,
           verdict: verdict,
         );
-      case relay.SlackReactionRemoved() || relay.SlackCommand():
+      case relay.SlackMessageEdited() ||
+          relay.SlackMessageDeleted() ||
+          relay.SlackReactionRemoved() ||
+          relay.SlackCommand():
         return null;
     }
   }
@@ -183,17 +190,16 @@ final class SlackEventTranslator
       };
 
   /// A plain message, a `/me`, a thread reply also sent to the channel, a
-  /// message with a file, or a bot's post: something said. An edit, a
-  /// delete, a join and the rest are not. Every case is named, so a subtype
-  /// the relay adds fails to compile here rather than go quietly unsaid.
+  /// message with a file, or a bot's post: something said. A join and the
+  /// rest are not; edits and deletes are events of their own. Every case is
+  /// named, so a subtype the relay adds fails to compile here rather than go
+  /// quietly unsaid.
   static bool _isSaid(relay.SlackMessageSubtype? subtype) => switch (subtype) {
     null ||
     relay.SlackMessageSubtype.meMessage ||
     relay.SlackMessageSubtype.threadBroadcast ||
     relay.SlackMessageSubtype.fileShare ||
     relay.SlackMessageSubtype.botMessage => true,
-    relay.SlackMessageSubtype.messageChanged ||
-    relay.SlackMessageSubtype.messageDeleted ||
     relay.SlackMessageSubtype.messageReplied ||
     relay.SlackMessageSubtype.channelJoin ||
     relay.SlackMessageSubtype.channelLeave ||

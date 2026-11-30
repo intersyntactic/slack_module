@@ -5,7 +5,7 @@ import 'package:is_annotation_shapes/is_annotation_shapes.dart'
     show ApprovedVerdict, HeldOffVerdict;
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show ConversationKind, RepliesWithPinnedBodyFields;
+    show ConversationKind, RepliesWithPinnedBodyFields, WebReplyEndpoint;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_slack_module/is_slack_module.dart';
 import 'package:is_slack_relay/is_slack_relay.dart' as relay;
@@ -157,7 +157,14 @@ void main() {
     expect(m.node.author.value, 'slack:$team/U0ADA');
     expect(m.node.source.value, '$channel|1800000001.000100');
     expect(m.key.value, 'message:1800000001.000100');
-    expect(m.replyEndpoint?.origin, slackReplyOrigin);
+    expect(
+      m.replyEndpoint,
+      isA<WebReplyEndpoint>().having(
+        (w) => w.origin,
+        'origin',
+        slackReplyOrigin,
+      ),
+    );
     expect(replyTo(m), '$channel/1800000001.000100');
     expect(m.conversationKind, ConversationKind.publicChannel);
   });
@@ -355,11 +362,25 @@ void main() {
     expect(t, isA<NothingToAdmit>());
   });
 
-  test('an edit is nothing yet; a reply sent to the channel too is said', () {
-    final [edit, broadcast] = fold([
-      said(
-        ts: '1800000007.000100',
-        subtype: relay.SlackMessageSubtype.messageChanged,
+  test('an edit and a delete are nothing yet; a reply sent to the channel too '
+      'is said', () {
+    final [edit, delete, broadcast] = fold([
+      const relay.SlackMessageEdited(
+        workspace: team,
+        channel: channel,
+        threadTs: '1800000007.000100',
+        messageTs: '1800000007.000100',
+        editTs: '1800000007.000200',
+        author: 'U0ADA',
+        text: 'deployed checkout-v3 to staging, needs e2e',
+        deliveredForUser: ourBot,
+      ),
+      const relay.SlackMessageDeleted(
+        workspace: team,
+        channel: channel,
+        deletedTs: '1800000007.000100',
+        deletionTs: '1800000007.000300',
+        deliveredForUser: ourBot,
       ),
       said(
         ts: '1800000008.000100',
@@ -368,6 +389,7 @@ void main() {
       ),
     ]);
     expect(edit, isA<NothingToAdmit>());
+    expect(delete, isA<NothingToAdmit>());
     expect(broadcast, isA<MessageSaid>());
   });
 

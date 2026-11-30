@@ -13,15 +13,15 @@
 ///   - a [relay.SlackMessage] with no `subtype` → `SlackMessage` (the domain
 ///     shape; `event.mention` distinguishes app_mention from a plain message
 ///     at the relay layer, but both produce the same node here).
-///   - a [relay.SlackMessage] with `subtype == "message_changed"` →
-///     `SlackEdit`, iff [lookup] resolves the replaced message's `TurnId`.
-///     Without a resolver (or on a miss) the event falls back to
-///     `SlackEventRaw` so the mirror stays faithful and a later turn can
-///     promote the shape.
-///   - a [relay.SlackMessage] with `subtype == "message_deleted"` →
-///     `SlackTombstone`, same lookup rule as edits.
-///   - Any other subtype → `SlackEventRaw` carrying the full inner event as
-///     JSON.
+///   - a [relay.SlackMessage] with any `subtype` → `SlackEventRaw` carrying
+///     the full inner event as JSON.
+///   - a [relay.SlackMessageEdited] → `SlackEdit`, by
+///     [parseEditedToSlackNode], on the edited message's own mission, iff its
+///     locate finds that message. On a miss the event falls back to
+///     `SlackEventRaw`, so the mirror keeps what Slack sent.
+///   - a [relay.SlackMessageDeleted] → `SlackTombstone`, by
+///     [parseDeletedToSlackNode], iff its locate finds the deleted message;
+///     `SlackEventRaw` otherwise.
 ///
 /// Slash commands ([relay.SlackCommand]) never reach this parser — they
 /// don't flow into the mirror, they are consumed by the model-selection
@@ -51,16 +51,12 @@ import 'slack_thread.dart';
 import 'shapes.dart';
 import 'slack_actor_id.dart';
 
-/// Resolves the `TurnId` of a prior Slack message by its `(path, ts)`, or
-/// returns null if the mirror has no record of it. Typically backed by the
-/// mirror itself. A null resolver, or a null return, is not an error: the
-/// parser falls back to `SlackEventRaw` so nothing is dropped.
-typedef SlackMessageLookup = TurnId? Function(SlackThread path, String ts);
-
 /// Resolves `(channel, ts)` to the mirrored node's id and the mission it
-/// sits on, in one query. Used by the reaction path — a reaction event
-/// carries `event.targetTs` but no `threadTs`, so the mission can only be
-/// learned from a mirror index.
+/// sits on, in one query, or null when the mirror has no record of it.
+/// Used by the reaction, edit and delete paths: none of those events
+/// reliably names the thread the message was filed under, so its mission is
+/// learned from the mirror. A null return is not an error: the parser falls
+/// back to `SlackEventRaw` so nothing is dropped.
 typedef SlackChannelTsLocate = ({TurnId id, SlackThread path})? Function(
   String channel,
   String ts,
@@ -77,10 +73,7 @@ typedef SlackReactionFinder = TurnId? Function({
   required ActorId by,
 });
 
-(SlackThread, SlackNode) parseMessageToSlackNode(
-  relay.SlackMessage event, {
-  SlackMessageLookup? lookup,
-}) {
+(SlackThread, SlackNode) parseMessageToSlackNode(relay.SlackMessage event) {
   final workspace = event.workspace;
   final channel = event.channel;
   final anchor = event.threadTs;
@@ -114,76 +107,76 @@ typedef SlackReactionFinder = TurnId? Function({
     );
   }
 
-  if (subtype == relay.SlackMessageSubtype.messageChanged) {
-    // event.message is the new state; event.previous_message is the prior.
-    // The *edit's* actor and ts live on event.message (Slack puts the editor
-    // under message.edited.user for API callers, but the event.message's own
-    // `user`/`ts` always match the current state, which is what we record).
-    final message = raw['message'];
-    final previousTs = switch (raw) {
-      {'previous_message': {'ts': final String ts}} => ts,
-      _ => null,
-    };
-    if (message is! Map ||
-        previousTs == null ||
-        message['user'] is! String ||
-        message['text'] is! String ||
-        message['ts'] is! String) {
-      return (path, _raw(raw, channel, anchor, workspace));
-    }
-    final replaced = lookup?.call(path, previousTs);
-    if (replaced == null) {
-      // Can't anchor the edit without a prior TurnId; keep the faithful raw
-      // record so a later promotion can rewrite it as a SlackEdit.
-      return (path, _raw(raw, channel, anchor, workspace));
-    }
-    return (
-      path,
-      SlackEdit(
-        replaces: replaced,
-        channel: channel,
-        editTs: message['ts'] as String,
-        by: SlackActorId.forWorkspace(
-          workspaceId: workspace,
-          userId: message['user'] as String,
-        ),
-        newText: message['text'] as String,
-      ),
-    );
-  }
-
-  if (subtype == relay.SlackMessageSubtype.messageDeleted) {
-    // Slack puts the deletor at the top level (`event.user`) when available;
-    // the gone message's ts is at `event.deleted_ts` or `event.previous_message.ts`.
-    final deletorId = event.user;
-    final deletedTs = switch (raw) {
-      {'deleted_ts': final String ts} => ts,
-      {'previous_message': {'ts': final String ts}} => ts,
-      _ => null,
-    };
-    final eventTs = event.eventTs;
-    if (deletorId == null || deletedTs == null || eventTs == null) {
-      return (path, _raw(raw, channel, anchor, workspace, userId: deletorId));
-    }
-    final target = lookup?.call(path, deletedTs);
-    if (target == null) {
-      return (path, _raw(raw, channel, anchor, workspace, userId: deletorId));
-    }
-    return (
-      path,
-      SlackTombstone(
-        target: target,
-        by: SlackActorId.forWorkspace(
-          workspaceId: workspace,
-          userId: deletorId,
-        ),
-        ts: eventTs,
-      ),
-    );
-  }
-
-  // Unrecognised subtype — faithful mirror, no field loss.
+  // Any subtype: faithful mirror, no field loss.
   return (path, _raw(raw, channel, anchor, workspace));
+}
+
+/// Turns a [relay.SlackMessageEdited] into a `SlackEdit` on the edited
+/// message's own mission, found by [locate] as a delete's is, so the edit
+/// lands where the message was filed whatever thread the event names. It is
+/// by whoever Slack says edited it, else the person who posted it. Falls back
+/// to `SlackEventRaw` when the mirror has no such message, or the edit has no
+/// text or names no person, as a bot's own edit may not: a bot's post with no
+/// user is raw too, so there is no `SlackMessage` for it to edit. A raw
+/// fallback sits on the message's mission when the mirror has it, else on the
+/// thread the event names.
+(SlackThread, SlackNode) parseEditedToSlackNode(
+  relay.SlackMessageEdited event, {
+  required SlackChannelTsLocate locate,
+}) {
+  final (workspace, channel) = (event.workspace, event.channel);
+  final hit = locate(channel, event.messageTs);
+  final path =
+      hit?.path ??
+      SlackThread(
+        workspace: workspace,
+        channel: channel,
+        threadTs: event.threadTs,
+      );
+  final by = event.editedBy ?? event.author;
+  final text = event.text;
+  if (by == null || text == null || hit == null) {
+    final raw = _raw(
+      event.rawEvent,
+      channel,
+      path.threadTs,
+      workspace,
+      userId: by,
+    );
+    return (path, raw);
+  }
+  return (
+    path,
+    SlackEdit(
+      replaces: hit.id,
+      channel: channel,
+      editTs: event.editTs,
+      by: SlackActorId.forWorkspace(workspaceId: workspace, userId: by),
+      newText: text,
+    ),
+  );
+}
+
+/// Turns a [relay.SlackMessageDeleted] into a `SlackTombstone` on the deleted
+/// message's own mission, found by [locate], since a delete may not say which
+/// thread it was in. Falls back to `SlackEventRaw` on a miss, anchored on the
+/// thread when Slack named one, else the message.
+(SlackThread, SlackNode) parseDeletedToSlackNode(
+  relay.SlackMessageDeleted event, {
+  required SlackChannelTsLocate locate,
+}) {
+  final (workspace, channel) = (event.workspace, event.channel);
+  final hit = locate(channel, event.deletedTs);
+  if (hit == null) {
+    final anchor = event.threadTs ?? event.deletedTs;
+    final path = SlackThread(
+      workspace: workspace,
+      channel: channel,
+      threadTs: anchor,
+    );
+    return (path, _raw(event.rawEvent, channel, anchor, workspace));
+  }
+  return (hit.path, SlackTombstone(target: hit.id, ts: event.deletionTs));
 }
 
 /// Resolves a [relay.SlackReactionAdded] into a `(SlackThread, SlackReaction)`.
@@ -192,7 +185,7 @@ typedef SlackReactionFinder = TurnId? Function({
 /// correct for reactions on top-level messages, best-effort otherwise.
 (SlackThread, SlackNode) parseReactionAddedToSlackNode(
   relay.SlackReactionAdded event, {
-  SlackChannelTsLocate? locate,
+  required SlackChannelTsLocate locate,
 }) {
   final workspace = event.workspace;
   final channel = event.channel;
@@ -202,7 +195,7 @@ typedef SlackReactionFinder = TurnId? Function({
   final eventTs = event.eventTs;
   final raw = event.rawEvent;
 
-  final hit = locate?.call(channel, targetTs);
+  final hit = locate(channel, targetTs);
   if (hit == null) {
     // No target in the mirror — can't anchor the SlackReaction (its `target`
     // field is required). Fall back to a faithful raw record keyed on the
@@ -260,7 +253,7 @@ typedef SlackReactionFinder = TurnId? Function({
 }
 
 SlackEventRaw _raw(
-  Map<String, dynamic> raw,
+  Map<String, Object?> raw,
   String channel,
   String anchor,
   String workspace, {
