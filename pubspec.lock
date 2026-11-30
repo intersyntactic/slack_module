@@ -157,10 +157,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_airlock_api
-      sha256: "3e17a35fa3673cd9515818f71a0fb289e21acb46ba5608d6fb5187ada761d05d"
+      sha256: b4a8c23df70fd99bf11e2ad4c359fd140ab8ef45103ffe4e23ebf097b426935a
       url: "https://pub.dev"
     source: hosted
-    version: "0.27.0"
+    version: "0.28.0"
   is_annotation_shapes:
     dependency: "direct main"
     description:
@@ -189,10 +189,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_docking_station_api
-      sha256: "8f104bcd353b99abc8bb159bfa43828a9f0a2a4f0ed815f5ba94ec3bfef4c86b"
+      sha256: fd9903e90a012defa263cd4c606780df0a2b02a9ce0e4b746bb0c0e599e0f3a9
       url: "https://pub.dev"
     source: hosted
-    version: "0.14.0"
+    version: "0.15.0"
   is_file_request_vocabulary:
     dependency: transitive
     description:
@@ -253,18 +253,18 @@ packages:
     dependency: transitive
     description:
       name: is_relay
-      sha256: "3cd5537267d3dbef5a350ce794991a70b5f8d1ec8ba751d879651e43b0c96902"
+      sha256: "04b3408045df2e493fc20f4ec33a81dbb3c239b87ccf0b7c0978d71ab70c0acb"
       url: "https://pub.dev"
     source: hosted
-    version: "0.10.0"
+    version: "0.11.0"
   is_shapes:
     dependency: "direct main"
     description:
       name: is_shapes
-      sha256: aa5d5f37840ab8a09517bcf7313418bdb6ffab2dea29b3ac06d2e95875f8c2e8
+      sha256: "70041be4980eeed3256059d6bee1a4a7efe566d81fb884b6aa957aa005d25994"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.0"
+    version: "0.6.1"
   is_sign_in_vocabulary:
     dependency: "direct main"
     description:
@@ -277,10 +277,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_slack_relay
-      sha256: b49214f2455856d43e80442dd195476f46959655e240aeeed8943dad0b16e510
+      sha256: "29ec8e3e005655ac54346594d7c42a76996476d4f05c300a1ff0fcd4016b40ef"
       url: "https://pub.dev"
     source: hosted
-    version: "0.9.0"
+    version: "0.10.0"
   is_web_address_vocabulary:
     dependency: "direct main"
     description:
