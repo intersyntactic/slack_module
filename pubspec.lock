@@ -202,7 +202,7 @@ packages:
     source: hosted
     version: "0.1.0"
   is_logbook_client:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: is_logbook_client
       sha256: d787e3c82729ead68d84381c29d2fc388d4905b848d234a4b520ebee1a0c8040
