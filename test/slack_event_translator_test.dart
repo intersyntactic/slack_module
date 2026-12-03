@@ -7,6 +7,7 @@ import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show ConversationKind, RepliesWithPinnedBodyFields, WebReplyEndpoint;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_slack_module/is_slack_module.dart';
 import 'package:is_slack_relay/is_slack_relay.dart' as relay;
 import 'package:test/test.dart';

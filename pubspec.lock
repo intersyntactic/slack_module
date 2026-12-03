@@ -189,10 +189,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_docking_station_api
-      sha256: "7e7aa0e5c2e483d2b4caa97ba90fbbf81ff4ebba49b9bafa77ab05f831c342ff"
+      sha256: "838baf4b93132e9660eb66f1961289afd102d5666b6142f32076f7c37d14cccd"
       url: "https://pub.dev"
     source: hosted
-    version: "0.18.0"
+    version: "0.19.0"
   is_file_request_vocabulary:
     dependency: transitive
     description:
@@ -205,18 +205,18 @@ packages:
     dependency: transitive
     description:
       name: is_logbook_client
-      sha256: "3ac4c34bb4e142cf1bf2ed393c812fc856d26b6af539997efceee9578b0cc606"
+      sha256: e2888ef76c152aa24bd48175ab2cee292de7909eddf8693e2519581b52d850ec
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.0"
+    version: "0.7.0"
   is_logbook_format:
     dependency: transitive
     description:
       name: is_logbook_format
-      sha256: "5ec58c64f526653f1447d3cde7266d2d0b5d083fccaf0362f0de8effab611747"
+      sha256: f719c161a2aa6eaed0cbdccdb543d4f678bbae911de5b4dc5163f8b70aaf89ef
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.2.0"
   is_model_vocabulary:
     dependency: transitive
     description:
@@ -253,10 +253,18 @@ packages:
     dependency: transitive
     description:
       name: is_relay
-      sha256: e68898a5518d9166a4f7f3565656465142fd28d10789673c858ec01ee8371950
+      sha256: "20520ee26edc01069d41cf7471e855a11a0ff4353473bc450ec262353def5404"
       url: "https://pub.dev"
     source: hosted
-    version: "0.14.0"
+    version: "0.15.0"
+  is_relayed_event_vocabulary:
+    dependency: "direct main"
+    description:
+      name: is_relayed_event_vocabulary
+      sha256: "444445597350e29bbb4f4450105de6b04a282d28a78714512665b9210c17b171"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   is_shapes:
     dependency: "direct main"
     description:
@@ -277,10 +285,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_slack_relay
-      sha256: f58b6814fdc60c38e7e21433131f30f89fd61103b226c5c5ef5ea99ab364d588
+      sha256: "08f6beeff5b89311417c97167610d5158a62359331d297395901ed3ba75d5ee5"
       url: "https://pub.dev"
     source: hosted
-    version: "0.14.0"
+    version: "0.15.0"
   is_web_address_vocabulary:
     dependency: "direct main"
     description:
