@@ -205,10 +205,10 @@ packages:
     dependency: transitive
     description:
       name: is_logbook_client
-      sha256: cea61c8dee96b7b00b72378793aa8f5376727b3d4875185e09e0350ab0409259
+      sha256: "3ac4c34bb4e142cf1bf2ed393c812fc856d26b6af539997efceee9578b0cc606"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.0"
+    version: "0.6.0"
   is_logbook_format:
     dependency: transitive
     description:
@@ -253,10 +253,10 @@ packages:
     dependency: transitive
     description:
       name: is_relay
-      sha256: "624f2837749c67186e28af751067d4c3a0a03fdd3902e6fbd9188cf2774bbc02"
+      sha256: e68898a5518d9166a4f7f3565656465142fd28d10789673c858ec01ee8371950
       url: "https://pub.dev"
     source: hosted
-    version: "0.13.0"
+    version: "0.14.0"
   is_shapes:
     dependency: "direct main"
     description:
@@ -277,18 +277,18 @@ packages:
     dependency: "direct main"
     description:
       name: is_slack_relay
-      sha256: "2f57a9df8158ffed9078fd79b4af124e421031e15056bd554da3b2a304f834ba"
+      sha256: f58b6814fdc60c38e7e21433131f30f89fd61103b226c5c5ef5ea99ab364d588
       url: "https://pub.dev"
     source: hosted
-    version: "0.13.0"
+    version: "0.14.0"
   is_web_address_vocabulary:
     dependency: "direct main"
     description:
       name: is_web_address_vocabulary
-      sha256: "25860bcb4c934b1ca99aae66bdbc532b9dcfdabee805bb020caef44218b3774f"
+      sha256: "687769160d8a67997d918200b6bbc51ff8419a81efa10bb1fe6960cafc6da63c"
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.4"
+    version: "0.1.5"
   is_web_request_vocabulary:
     dependency: "direct main"
     description:

@@ -5,7 +5,7 @@ description: >
   has credentials for. Follows intersyntactic's "modules live in their own
   repos" shape: this package depends on intersyntactic's public packages,
   not the other way around.
-version: 0.6.0
+version: 0.7.0
 publish_to: none
 
 environment:
@@ -23,7 +23,7 @@ dependencies:
   is_outcome_vocabulary: ^0.1.0
   is_shapes: ^0.7.1
   is_sign_in_vocabulary: ^0.1.2
-  is_slack_relay: ^0.13.0
+  is_slack_relay: ^0.14.0
   is_web_address_vocabulary: ^0.1.2
   is_web_request_vocabulary: ^0.1.0
 
