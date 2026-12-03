@@ -1,10 +1,9 @@
-import 'dart:typed_data';
-
 import 'package:checked_json/checked_json.dart' show JsonObject;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 import 'package:is_shapes/is_shapes.dart' show TrajectoryId;
+import 'package:is_shapes/testing.dart' show fixtureEntryId;
 import 'package:is_slack_module/is_slack_module.dart'
     show
         SlackChannelId,
@@ -17,7 +16,7 @@ import 'package:test/test.dart';
 /// how each answer is read.
 void main() {
   const writer = SlackReplyRequests();
-  final trajectory = TrajectoryId.of(Uint8List.fromList([1]));
+  final trajectory = TrajectoryId.startedBy(fixtureEntryId('seed'));
   final inThread = slackReplyEndpoint(
     SlackChannelId.parse('C0DEPLOYS')!,
     thread: SlackMessageTimestamp.parse('1800000001.000100'),
