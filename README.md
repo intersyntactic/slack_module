@@ -1,64 +1,38 @@
-# intersyntactic_slack
+# is_slack_module
 
-A Slack adapter for intersyntactic. An @-mention in Slack becomes a turn of a
-run on an intersyntactic agent, with any model the sender has credentials for.
-Threads are the conversation; the airlock, given this trajectory's rules, decides
-each effect the agent asks for, and a driver operates Slack.
+Slack for intersyntactic. A message in Slack can start or join a conversation
+with an agent, a ✅ or ❌ on the agent's message is a verdict, and the agent's
+reply goes back to the thread it came from.
 
-A module, by intersyntactic's own shape: modules live in their own repos.
-This package depends on intersyntactic's core, not the other way around.
+A module, by intersyntactic's own shape: it depends on intersyntactic's
+packages, and nothing in the core depends on it.
 
-## Shape
+## How a message travels
 
 ```
-Slack  ──POST /webhook/slack──▶  SlackRelay (is_slack_relay)
-                                     │  (verifies signing, dedupes replays,
-                                     │   projects to a typed SlackEvent: team,
-                                     │   channel, thread_ts, user, text)
-                                     ▼
-                                 /ws  ──event──▶  intersyntactic agent
-                                                        │  (re-reads thread
-                                                        │   from Slack, runs
-                                                        │   turn, streams
-                                                        │   reply)
-                                                        ▼
-                                              Slack chat.update  ◀─ reply
+Slack ──▶ slack_relay ──▶ logbook ──▶ docking station ──▶ trajectory ──▶ airlock ──▶ Slack
+          (verifies,       (records     (runs this          (the agent      (grants the
+           records the      every        package's           loop's turn)    reply; this
+           raw delivery)    delivery)    SlackEventTranslator)               package draws it)
 ```
 
-Reply goes agent → Slack directly, not back through the relay. The relay stays
-one-way.
+- `SlackEventTranslator` reads each delivery the relay recorded and says what it is
+  in the docking station's terms: something said (and whether it's for the agent),
+  a verdict on a message the agent showed, or nothing to admit. It decides and sends
+  nothing.
+- `slackReplyEndpoint` says where a reply may go: `chat.postMessage` with the
+  channel and thread pinned, so the airlock can refuse a reply aimed anywhere else.
+- `SlackReplyRequests`, run as the `slack-reply-drawing` program, draws a granted
+  reply as that request. The airlock checks it against the pins and sends it.
 
-## Status
-
-Draft. The relay (signature verification, replay dedupe, the HTTP handler)
-lives in its own package, `is_slack_relay`, for separation of concerns from
-this module's domain logic: the Slack Web API client (`lib/src/slack_client.dart`),
-the thread mirror (`lib/src/slack_mirror.dart`) and the receiver
-(`lib/src/slack_receiver.dart`) that turns a SlackEvent into mirror writes.
-Still missing: wiring the turn engine to the agent host (task #11, on hold
-pending intersyntactic's shapes direction). Credentials live at the airlock
-under the drivers ruling, not in this module.
+Credentials live with the airlock's drivers, not here.
 
 ## Running the tests
 
 ```
 dart pub get
+dart analyze --fatal-infos
 dart test
 ```
 
-## Design anchors
-
-- `composition.md`, intersyntactic's own design doc
-  — the state of truth for how modules compose. Acceptors are places a module
-  opens; offerings are what a module brings; the core binds each offering at
-  the acceptors it names. Our manifest at [`.intersyntactic/manifest.json`](./.intersyntactic/manifest.json)
-  declares one acceptor (`slack_mirror`) and nine offerings (five node shapes
-  + four tool effects).
-- `docs/externally-anchored-trajectories.md` — the Slack-specific design. A
-  Slack-anchored trajectory has no git worktree; its writable state lives at
-  `~/.intersyntactic/trajectories/<trajectory_id>/`. The orchestrator (composition.md §7)
-  resolves a webhook delivery to its trajectory before anything becomes a node.
-- `distributed.md`, intersyntactic's always-on design doc — the always-on target:
-  a run is a tree of turns (grow-only), a head (one writer, epoch-fenced), and
-  a working tree. For Slack trajectories, "working tree" is the home-pinned data
-  directory above, not a git checkout.
+Releases are tagged `is_slack_module-v<version>`; the package isn't on pub.dev.
