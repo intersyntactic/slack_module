@@ -9,6 +9,8 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
         RepliesWithPinnedBodyFields,
         UserSaid;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
+    show EventKey, RelayedEvent, RelayedEventSource;
 import 'package:is_shapes/is_shapes.dart' show ActorId;
 import 'package:is_slack_relay/is_slack_relay.dart' as relay;
 
@@ -25,8 +27,9 @@ import 'slack_reply_endpoint.dart';
 ///   arrives twice, as `app_mention` and as `message`; only the `message`
 ///   is admitted, since `app_mention` names no channel type and so no kind.
 /// - A message from our own bot, the user Slack delivered the event for, is
-///   [NothingToAdmit], but remembered as something shown, so a reaction on
-///   it can be a verdict. A bot's message when Slack named no user it was
+///   [NothingToAdmit], but when it is something said, not a join or a topic
+///   change, it is remembered as shown, so a reaction on it can be a
+///   verdict. A bot's message when Slack named no user it was
 ///   delivered for is [NothingToAdmit] too: it may be ours, and admitting
 ///   our own replies would feed the agent its own words.
 /// - ✅ or ✔️ on our bot's message, from anyone but our bot, is
@@ -167,7 +170,7 @@ final class SlackEventTranslator
             .hasMatch(m.text ?? '')) {
       return WhetherForTheAgent.mentionsTheAgent;
     }
-    if (state._threadsPostedIn.contains(place.address)) {
+    if (state._threadsPostedIn[place.address] != null) {
       return WhetherForTheAgent.repliesToTheAgent;
     }
     if (m.channelType == null || m.deliveredForUser == null) {
@@ -347,25 +350,65 @@ final class SlackEventTranslatorState {
   const SlackEventTranslatorState._(this._shown, this._threadsPostedIn);
 
   /// Before any event.
-  static const empty = SlackEventTranslatorState._({}, {});
+  static const empty = SlackEventTranslatorState._(
+    _UnchangeableMap._([]),
+    _UnchangeableMap._([]),
+  );
 
-  final Map<(String, String), _SlackPlace> _shown;
+  final _UnchangeableMap<(String, String), _SlackPlace> _shown;
 
   /// The addresses of the threads our bot has posted in, its own top-level
   /// posts' included, since each anchors a thread.
-  final Set<AddressInExternalSystem> _threadsPostedIn;
+  final _UnchangeableMap<AddressInExternalSystem, ()> _threadsPostedIn;
 
-  /// This, with [event] remembered when it is our bot's message.
+  /// This, with [event] remembered when it is something our bot said; a
+  /// join, a topic change and the rest are not, so a reaction on one is no
+  /// verdict.
   SlackEventTranslatorState learnt(relay.SlackEvent event) {
     if (event case relay.SlackMessage(:final eventTs?)
-        when _SlackSender.of(event) is _OurBot) {
+        when _SlackSender.of(event) is _OurBot &&
+            SlackEventTranslator._isSaid(event.subtype)) {
       final place = _SlackPlace.of(event);
       if (place == null) return this;
       return SlackEventTranslatorState._(
-        Map.unmodifiable({..._shown, (event.channel, eventTs): place}),
-        Set.unmodifiable({..._threadsPostedIn, place.address}),
+        _shown.adding((event.channel, eventTs), place),
+        _threadsPostedIn.adding(place.address, ()),
       );
     }
     return this;
+  }
+}
+
+/// A map no one can change, where [adding] an entry shares the entries
+/// already here instead of copying them all.
+///
+/// The entries sit in maps, oldest and largest first, each larger than the
+/// next; adding puts the entry in a map of its own, then merges it into the
+/// one before while that one is no larger, the way a binary counter
+/// carries. Over n adds each entry is copied about log n times, and a
+/// lookup reads about log n maps.
+final class _UnchangeableMap<K, V extends Object> {
+  const _UnchangeableMap._(this._maps);
+
+  final List<Map<K, V>> _maps;
+
+  /// The value at [key], the newest when it was added more than once.
+  V? operator [](K key) {
+    for (final map in _maps.reversed) {
+      if (map[key] case final value?) return value;
+    }
+    return null;
+  }
+
+  /// This, with [value] at [key].
+  _UnchangeableMap<K, V> adding(K key, V value) {
+    final maps = [..._maps];
+    var newest = <K, V>{key: value};
+    while (maps.isNotEmpty && maps.last.length <= newest.length) {
+      newest = {...maps.removeLast(), ...newest};
+    }
+    return _UnchangeableMap._(
+      List.unmodifiable([...maps, Map<K, V>.unmodifiable(newest)]),
+    );
   }
 }
