@@ -146,7 +146,7 @@ void main() {
     final (_, t) = translator.step(translator.start, recorded(bytes));
     final m = t as MessageSaid;
     expect(m.addressInExternalSystem.value, 'slack:$channel/1800000001.000100');
-    expect(m.addressedTo?.value, 'slack:$team/$ourBot');
+    expect(m.addressedTo?.value, 'slack:workspace/$team/user/$ourBot');
     expect(m.node.text, 'deployed checkout-v2 to staging, needs e2e');
   });
 
@@ -155,7 +155,7 @@ void main() {
     final m = t as MessageSaid;
     expect(m.addressInExternalSystem.value, 'slack:$channel/1800000001.000100');
     expect(m.containingAddress?.value, 'slack:$channel');
-    expect(m.node.author.value, 'slack:$team/U0ADA');
+    expect(m.node.author.value, 'slack:workspace/$team/user/U0ADA');
     expect(m.node.source.value, '$channel|1800000001.000100');
     expect(m.key.value, 'message:1800000001.000100');
     expect(
@@ -177,7 +177,7 @@ void main() {
     final m = t as MessageSaid;
     expect(m.addressInExternalSystem.value, 'slack:C%00e9/a%002fb');
     expect(m.containingAddress?.value, 'slack:C%00e9');
-    expect(m.node.author.value, 'slack:$team/U%00200%0025%d800');
+    expect(m.node.author.value, 'slack:workspace/$team/user/U%00200%0025%d800');
     expect(m.node.source.value, 'C%00e9|18%007c0%003a1');
     expect(m.key.value, 'message:18%007c0%003a1');
     // The reply goes to the ids themselves, unescaped.
@@ -330,8 +330,14 @@ void main() {
         subtype: relay.SlackMessageSubtype.botMessage,
       ),
     ]);
-    expect((user as MessageSaid).node.author.value, 'slack:$team/U0CI');
-    expect((webhook as MessageSaid).node.author.value, 'slack:$team/B0HOOK');
+    expect(
+      (user as MessageSaid).node.author.value,
+      'slack:workspace/$team/user/U0CI',
+    );
+    expect(
+      (webhook as MessageSaid).node.author.value,
+      'slack:workspace/$team/bot/B0HOOK',
+    );
   });
 
   test('our bot\'s post, and a bot\'s with no recipient named, are not', () {
@@ -358,7 +364,7 @@ void main() {
     ]);
     final approved = events[1] as ShownMessageJudged;
     expect(approved.verdict, isA<ApprovedVerdict>());
-    expect(approved.from.value, 'slack:$team/U0BEA');
+    expect(approved.from.value, 'slack:workspace/$team/user/U0BEA');
     expect(approved.to.value, '$channel|$step');
     expect(
       approved.addressInExternalSystem.value,
@@ -410,6 +416,9 @@ void main() {
 
   test('in an Enterprise Grid org, people are named by the org', () {
     final [t] = fold([said(ts: '1800000009.000100', enterprise: 'E0ORG')]);
-    expect((t as MessageSaid).node.author.value, 'slack:E0ORG/U0ADA');
+    expect(
+      (t as MessageSaid).node.author.value,
+      'slack:enterprise/E0ORG/user/U0ADA',
+    );
   });
 }
