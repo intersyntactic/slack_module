@@ -123,12 +123,8 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     for (final response in responses) {
       switch (posted(response)) {
         case Ran(output: final ts):
-          final id = switch (SlackTs.parse(ts.value)) {
-            final ts? => slackSourceMessageId(channel, ts),
-            null => null,
-          };
-          if (id == null) return stopped('no message id for $channel|$ts');
-          ids.add(id);
+          // A server-assigned id is never empty, so it is always a ts.
+          ids.add(slackSourceMessageId(channel, SlackTs.parse(ts.value)!));
         case NothingRan(:final why):
           return ids.isEmpty ? NothingRan(why) : stopped(why);
         case StoppedPartway(:final why):

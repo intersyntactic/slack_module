@@ -15,6 +15,7 @@ import 'package:is_shapes/is_shapes.dart' show ActorId;
 import 'package:is_slack_relay/is_slack_relay.dart' as relay;
 
 import 'slack_actor_id.dart';
+import 'slack_id_segment.dart';
 import 'slack_reply_endpoint.dart';
 
 /// The Slack module's translator, for the docking station: what each event
@@ -87,19 +88,14 @@ final class SlackEventTranslator
         if (_SlackSender.of(event) case _OtherSender(:final id)) {
           final place = _SlackPlace.of(event);
           final ts = event.eventTs;
-          if (place == null || ts == null || !_isSaid(event.subtype)) {
+          if (ts == null || !_isSaid(event.subtype)) {
             return null;
           }
-          final source = slackSourceMessageId(event.channel, ts);
-          final key = EventKey.parse('message:$ts');
           final text = _withoutMentionOf(
             event.deliveredForUser,
             event.text ?? '',
           );
-          final author = _actor(event, id);
-          if (source == null || key == null || author == null || text.isEmpty) {
-            return null;
-          }
+          if (text.isEmpty) return null;
           return MessageSaid(
             addressInExternalSystem: place.address,
             containingAddress: place.containing,
@@ -107,40 +103,37 @@ final class SlackEventTranslator
             replyEndpoint: place.reply,
             conversationKind: _kindOf(event.channelType),
             forTheAgent: _whetherForTheAgent(event, place, state),
-            key: key,
-            node: UserSaid(author: author, source: source, text: text),
+            key: _key(['message', slackIdSegment(ts)]),
+            node: UserSaid(
+              author: _actor(event, id),
+              source: slackSourceMessageId(event.channel, ts),
+              text: text,
+            ),
           );
         }
         return null;
       case relay.SlackReactionAdded():
         final shown = state._shown[(event.channel, event.targetTs)];
         final verdict = SlackVerdictReaction.parse(event.reaction)?.verdict;
-        final to = slackSourceMessageId(event.channel, event.targetTs);
-        final key = EventKey.parse(
-          'reaction:${event.targetTs}:${event.user}:${event.eventTs}',
-        );
         final byOurBot = switch (event.deliveredForUser) {
           final bot? => event.user == bot,
           // No one named the delivery's recipient, so it may be ours.
           null => true,
         };
-        final from = _actor(event, SlackUserMember(event.user));
-        if (byOurBot ||
-            shown == null ||
-            verdict == null ||
-            to == null ||
-            key == null ||
-            from == null) {
-          return null;
-        }
+        if (byOurBot || shown == null || verdict == null) return null;
         return ShownMessageJudged(
           addressInExternalSystem: shown.address,
           containingAddress: shown.containing,
           addressedTo: addressedTo,
           replyEndpoint: shown.reply,
-          from: from,
-          key: key,
-          to: to,
+          from: _actor(event, SlackUserMember(event.user)),
+          key: _key([
+            'reaction',
+            slackIdSegment(event.targetTs),
+            slackIdSegment(event.user),
+            slackIdSegment(event.eventTs),
+          ]),
+          to: slackSourceMessageId(event.channel, event.targetTs),
           verdict: verdict,
         );
       case relay.SlackMessageEdited() ||
@@ -230,9 +223,13 @@ final class SlackEventTranslator
     relay.SlackMessageSubtype.unnamed => false,
   };
 
+  /// The event key of [parts], each a kind or a [slackIdSegment], joined by
+  /// `:`. No part holds whitespace, so the parse always succeeds.
+  static EventKey _key(List<String> parts) => EventKey.parse(parts.join(':'))!;
+
   /// [member] in [event]'s workspace, or its Enterprise Grid org when it has
-  /// one; null when their ids can't make an actor id.
-  static ActorId? _actor(relay.SlackEvent event, SlackMember member) =>
+  /// one.
+  static ActorId _actor(relay.SlackEvent event, SlackMember member) =>
       switch (event.enterprise) {
         final org? => SlackActorId.forGrid(enterpriseId: org, member: member),
         null => SlackActorId.forWorkspace(
@@ -317,30 +314,30 @@ final class _SlackPlace {
 
   final AddressInExternalSystem address;
   final AddressInExternalSystem? containing;
-  final RepliesWithPinnedBodyFields? reply;
+  final RepliesWithPinnedBodyFields reply;
 
   /// A DM with one person, the app's Messages tab included, is one address;
   /// anywhere else, a group DM included, each thread is one, inside its
   /// channel.
-  static _SlackPlace? of(relay.SlackMessage m) {
-    final channel = AddressInExternalSystem.parse('slack:${m.channel}');
-    if (channel == null) return null;
+  static _SlackPlace of(relay.SlackMessage m) {
+    final channel = _address([m.channel]);
     if (m.channelType
         case relay.SlackChannelType.im || relay.SlackChannelType.appHome) {
-      return _SlackPlace(channel, null, _replyIn(m.channel, null));
+      return _SlackPlace(channel, null, slackReplyEndpoint(m.channel));
     }
-    final thread = AddressInExternalSystem.parse(
-      'slack:${m.channel}/${m.threadTs}',
+    return _SlackPlace(
+      _address([m.channel, m.threadTs]),
+      channel,
+      slackReplyEndpoint(m.channel, thread: m.threadTs),
     );
-    if (thread == null) return null;
-    return _SlackPlace(thread, channel, _replyIn(m.channel, m.threadTs));
   }
 
-  /// A reply in [channel], in [thread] unless that's null.
-  static RepliesWithPinnedBodyFields _replyIn(
-    relay.SlackChannelId channel,
-    relay.SlackTs? thread,
-  ) => slackReplyEndpoint(channel, thread: thread);
+  /// `slack:` and [ids] as [slackIdSegment]s, joined by `/`. Each segment is
+  /// non-empty printable ASCII, so the parse always succeeds.
+  static AddressInExternalSystem _address(List<Object> ids) =>
+      AddressInExternalSystem.parse(
+        'slack:${ids.map<String>(slackIdSegment).join('/')}',
+      )!;
 }
 
 /// What the Slack translator carries from one event to the next: our bot's
@@ -371,7 +368,6 @@ final class SlackEventTranslatorState {
         when _SlackSender.of(event) is _OurBot &&
             SlackEventTranslator._isSaid(event.subtype)) {
       final place = _SlackPlace.of(event);
-      if (place == null) return this;
       return SlackEventTranslatorState._(
         _shown.adding((event.channel, eventTs), place),
         _threadsPostedIn.adding(place.address, ()),

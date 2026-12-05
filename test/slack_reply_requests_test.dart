@@ -143,6 +143,11 @@ void main() {
       );
     });
 
+    test('ok with a ts of any form ran: Slack\'s ts is opaque', () {
+      final o = writer.posted(ok('{"ok":true,"ts":"soon"}'));
+      expect((o as Ran<ServerAssignedMessageId>).output.value, 'soon');
+    });
+
     test('ok:false is Slack saying nothing posted', () {
       final o = writer.posted(ok('{"ok":false,"error":"channel_not_found"}'));
       expect((o as NothingRan).why, contains('channel_not_found'));

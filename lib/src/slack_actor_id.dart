@@ -15,6 +15,8 @@ import 'package:is_shapes/is_shapes.dart';
 import 'package:is_slack_relay/is_slack_relay.dart'
     show SlackBotId, SlackEnterpriseId, SlackUserId, SlackWorkspaceId;
 
+import 'slack_id_segment.dart';
+
 /// Who an actor id names inside its workspace or org: a user, person or bot
 /// user alike, or a bot by its bot id, for a webhook's post that names no
 /// user.
@@ -44,19 +46,23 @@ final class SlackActorId {
   const SlackActorId._();
 
   /// [member] of an ordinary (non-Grid) workspace. [workspaceId] is Slack's
-  /// `team_id` payload field. Null when Slack's ids hold a character an
-  /// actor id can't, such as a space: Slack's ids are opaque, so it can.
-  static ActorId? forWorkspace({
+  /// `team_id` payload field.
+  static ActorId forWorkspace({
     required SlackWorkspaceId workspaceId,
     required SlackMember member,
-  }) => ActorId.parse('slack:$workspaceId/$member');
+  }) => _of(workspaceId, member);
 
   /// [member] of an Enterprise Grid org. [enterpriseId] is Slack's
   /// `enterprise_id` payload field. Use this instead of [forWorkspace]
-  /// whenever the event carries an `enterprise_id`. Null as for
-  /// [forWorkspace].
-  static ActorId? forGrid({
+  /// whenever the event carries an `enterprise_id`.
+  static ActorId forGrid({
     required SlackEnterpriseId enterpriseId,
     required SlackMember member,
-  }) => ActorId.parse('slack:$enterpriseId/$member');
+  }) => _of(enterpriseId, member);
+
+  // Each segment is non-empty printable ASCII with no `/`, so the actor id
+  // grammar always takes it.
+  static ActorId _of(Object authority, SlackMember member) => ActorId.parse(
+    'slack:${slackIdSegment(authority)}/${slackIdSegment(member)}',
+  )!;
 }

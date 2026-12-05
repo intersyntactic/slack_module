@@ -5,6 +5,8 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
 import 'package:is_slack_relay/is_slack_relay.dart'
     show SlackChannelId, SlackTs;
 
+import 'slack_id_segment.dart';
+
 /// Where every Slack reply is sent: one site for every workspace, since the
 /// bot's sign-in names the workspace.
 final slackReplyOrigin = Origin.parse('https://slack.com')!;
@@ -15,10 +17,11 @@ final slackPostMessagePath = WebPath.parse('/api/chat.postMessage')!;
 /// The id the trajectory knows the Slack message at [ts] in [channel] by,
 /// `<channel>|<ts>`: the one a message said is given, a reaction names the
 /// message it is on by, and a reply this module posted is known by. The
-/// only place the form is written, so those three can't drift apart. Null
-/// when either holds whitespace, which a source message id can't.
-SourceMessageId? slackSourceMessageId(SlackChannelId channel, SlackTs ts) =>
-    SourceMessageId.parse('$channel|$ts');
+/// only place the form is written, so those three can't drift apart. Each
+/// part is a [slackIdSegment], with no `|` or whitespace, so the parse
+/// always succeeds and no two messages share an id.
+SourceMessageId slackSourceMessageId(SlackChannelId channel, SlackTs ts) =>
+    SourceMessageId.parse('${slackIdSegment(channel)}|${slackIdSegment(ts)}')!;
 
 /// A reply in [channel], in [thread] when there is one: `chat.postMessage`
 /// with `channel`, and `thread_ts` for a thread, pinned, and `text` the only
