@@ -1,14 +1,17 @@
-/// Helpers that mint Slack-sourced [ActorId]s in the format ruled by Nick on
-/// 2026-11-06: `slack:<workspace_id>/<user_id>` for ordinary workspaces,
-/// `slack:<enterprise_id>/<user_id>` for Enterprise Grid orgs. The authority
-/// (workspace or enterprise) sits before the `/` because it owns the
-/// id-namespace. In Grid, user identity lives at the enterprise level, so
-/// using workspace id there would give one person different actor ids
-/// depending on which workspace the event came through.
+/// Slack-sourced [ActorId]s: `slack:`, the authority's kind and id, then the
+/// member's kind and id, joined by `/`, such as
+/// `slack:workspace/T0TEAM/user/U0ADA` or
+/// `slack:enterprise/E0ORG/bot/B0HOOK`.
 ///
-/// Every Slack-authored `ActorId` the module produces goes through here, so
-/// the grammar is enforced in exactly one place — before `ActorId.parse` sees
-/// the string.
+/// The authority owns the id namespace: an ordinary workspace, or an
+/// Enterprise Grid org, where a person's identity lives at the org, so one
+/// person has one actor id whichever workspace an event came through. Both
+/// kinds are written out because Slack's ids are opaque: nothing in a
+/// workspace id or a user id says which kind it is, so two kinds with the
+/// same characters must still give two actors. Each id is a
+/// [slackIdSegment], so none holds a `/`.
+///
+/// Every Slack-authored `ActorId` the module produces goes through here.
 library;
 
 import 'package:is_shapes/is_shapes.dart';
@@ -28,18 +31,12 @@ sealed class SlackMember {
 final class SlackUserMember extends SlackMember {
   const SlackUserMember(this.id);
   final SlackUserId id;
-
-  @override
-  String toString() => '$id';
 }
 
 /// A bot known only by its bot id.
 final class SlackBotMember extends SlackMember {
   const SlackBotMember(this.id);
   final SlackBotId id;
-
-  @override
-  String toString() => '$id';
 }
 
 final class SlackActorId {
@@ -50,7 +47,7 @@ final class SlackActorId {
   static ActorId forWorkspace({
     required SlackWorkspaceId workspaceId,
     required SlackMember member,
-  }) => _of(workspaceId, member);
+  }) => _of('workspace/${slackIdSegment(workspaceId)}', member);
 
   /// [member] of an Enterprise Grid org. [enterpriseId] is Slack's
   /// `enterprise_id` payload field. Use this instead of [forWorkspace]
@@ -58,11 +55,15 @@ final class SlackActorId {
   static ActorId forGrid({
     required SlackEnterpriseId enterpriseId,
     required SlackMember member,
-  }) => _of(enterpriseId, member);
+  }) => _of('enterprise/${slackIdSegment(enterpriseId)}', member);
 
-  // Each segment is non-empty printable ASCII with no `/`, so the actor id
-  // grammar always takes it.
-  static ActorId _of(Object authority, SlackMember member) => ActorId.parse(
-    'slack:${slackIdSegment(authority)}/${slackIdSegment(member)}',
-  )!;
+  // Every part is non-empty printable ASCII, so the actor id grammar always
+  // takes it.
+  static ActorId _of(String authority, SlackMember member) {
+    final memberPath = switch (member) {
+      SlackUserMember(:final id) => 'user/${slackIdSegment(id)}',
+      SlackBotMember(:final id) => 'bot/${slackIdSegment(id)}',
+    };
+    return ActorId.parse('slack:$authority/$memberPath')!;
+  }
 }
