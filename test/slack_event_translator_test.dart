@@ -32,18 +32,18 @@ relay.SlackMessage said({
   bool mention = false,
 }) => relay.SlackMessage(
   mention: mention,
-  workspace: team,
-  channel: inChannel,
-  threadTs: threadTs ?? ts,
-  rawThreadTs: threadTs,
-  user: user,
+  workspace: relay.SlackWorkspaceId.parse(team)!,
+  channel: relay.SlackChannelId.parse(inChannel)!,
+  threadTs: relay.SlackTs.parse(threadTs ?? ts)!,
+  rawThreadTs: relay.SlackTs.parse(threadTs ?? ''),
+  user: relay.SlackUserId.parse(user ?? ''),
   text: text,
-  eventTs: ts,
+  eventTs: relay.SlackTs.parse(ts),
   subtype: subtype,
-  botId: botId,
+  botId: relay.SlackBotId.parse(botId ?? ''),
   channelType: channelType,
-  deliveredForUser: deliveredForUser,
-  enterprise: enterprise,
+  deliveredForUser: relay.SlackUserId.parse(deliveredForUser ?? ''),
+  enterprise: relay.SlackEnterpriseId.parse(enterprise ?? ''),
 );
 
 /// A message our bot posted.
@@ -61,13 +61,13 @@ relay.SlackReactionAdded reacted(
   String targetTs, {
   String eventTs = '1800000099.000100',
 }) => relay.SlackReactionAdded(
-  workspace: team,
-  channel: channel,
-  user: 'U0BEA',
-  reaction: emoji,
-  targetTs: targetTs,
-  eventTs: eventTs,
-  deliveredForUser: ourBot,
+  workspace: relay.SlackWorkspaceId.parse(team)!,
+  channel: relay.SlackChannelId.parse(channel)!,
+  user: relay.SlackUserId.parse('U0BEA')!,
+  reaction: relay.SlackReactionName.parse(emoji)!,
+  targetTs: relay.SlackTs.parse(targetTs)!,
+  eventTs: relay.SlackTs.parse(eventTs)!,
+  deliveredForUser: relay.SlackUserId.parse(ourBot),
 );
 
 /// Where [e]'s replies go in Slack, `<channel>/<thread>` or `<channel>`;
@@ -87,10 +87,10 @@ String? replyTo(AddressedEvent e) => switch (e.replyEndpoint) {
 /// name no Slack channel.
 RepliesWithPinnedBodyFields? slackReplyEndpointFrom(
   Map<String, String> fields,
-) => switch (SlackChannelId.parse(fields['channel'] ?? '')) {
+) => switch (relay.SlackChannelId.parse(fields['channel'] ?? '')) {
   final channel? => slackReplyEndpoint(
     channel,
-    thread: SlackMessageTimestamp.parse(fields['thread_ts'] ?? ''),
+    thread: relay.SlackTs.parse(fields['thread_ts'] ?? ''),
   ),
   null => null,
 };
@@ -168,6 +168,20 @@ void main() {
     );
     expect(replyTo(m), '$channel/1800000001.000100');
     expect(m.conversationKind, ConversationKind.publicChannel);
+  });
+
+  test('Slack ids are escaped inside the ids this module writes', () {
+    final [t] = fold([
+      said(ts: '18|0:1', threadTs: 'a/b', user: 'U 0%\ud800', inChannel: 'Cé'),
+    ]);
+    final m = t as MessageSaid;
+    expect(m.addressInExternalSystem.value, 'slack:C%00e9/a%002fb');
+    expect(m.containingAddress?.value, 'slack:C%00e9');
+    expect(m.node.author.value, 'slack:$team/U%00200%0025%d800');
+    expect(m.node.source.value, 'C%00e9|18%007c0%003a1');
+    expect(m.key.value, 'message:18%007c0%003a1');
+    // The reply goes to the ids themselves, unescaped.
+    expect(replyTo(m), 'Cé/a/b');
   });
 
   test('a reply is said, and answered, in the thread it replies in', () {
@@ -366,22 +380,22 @@ void main() {
   test('an edit and a delete are nothing yet; a reply sent to the channel too '
       'is said', () {
     final [edit, delete, broadcast] = fold([
-      const relay.SlackMessageEdited(
-        workspace: team,
-        channel: channel,
-        threadTs: '1800000007.000100',
-        messageTs: '1800000007.000100',
-        editTs: '1800000007.000200',
-        author: 'U0ADA',
+      relay.SlackMessageEdited(
+        workspace: relay.SlackWorkspaceId.parse(team)!,
+        channel: relay.SlackChannelId.parse(channel)!,
+        threadTs: relay.SlackTs.parse('1800000007.000100')!,
+        messageTs: relay.SlackTs.parse('1800000007.000100')!,
+        editTs: relay.SlackTs.parse('1800000007.000200')!,
+        author: relay.SlackUserId.parse('U0ADA'),
         text: 'deployed checkout-v3 to staging, needs e2e',
-        deliveredForUser: ourBot,
+        deliveredForUser: relay.SlackUserId.parse(ourBot),
       ),
-      const relay.SlackMessageDeleted(
-        workspace: team,
-        channel: channel,
-        deletedTs: '1800000007.000100',
-        deletionTs: '1800000007.000300',
-        deliveredForUser: ourBot,
+      relay.SlackMessageDeleted(
+        workspace: relay.SlackWorkspaceId.parse(team)!,
+        channel: relay.SlackChannelId.parse(channel)!,
+        deletedTs: relay.SlackTs.parse('1800000007.000100')!,
+        deletionTs: relay.SlackTs.parse('1800000007.000300')!,
+        deliveredForUser: relay.SlackUserId.parse(ourBot),
       ),
       said(
         ts: '1800000008.000100',
