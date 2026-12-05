@@ -27,8 +27,9 @@ import 'slack_reply_endpoint.dart';
 ///   arrives twice, as `app_mention` and as `message`; only the `message`
 ///   is admitted, since `app_mention` names no channel type and so no kind.
 /// - A message from our own bot, the user Slack delivered the event for, is
-///   [NothingToAdmit], but remembered as something shown, so a reaction on
-///   it can be a verdict. A bot's message when Slack named no user it was
+///   [NothingToAdmit], but when it is something said, not a join or a topic
+///   change, it is remembered as shown, so a reaction on it can be a
+///   verdict. A bot's message when Slack named no user it was
 ///   delivered for is [NothingToAdmit] too: it may be ours, and admitting
 ///   our own replies would feed the agent its own words.
 /// - ✅ or ✔️ on our bot's message, from anyone but our bot, is
