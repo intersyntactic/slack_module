@@ -170,6 +170,20 @@ void main() {
     expect(m.conversationKind, ConversationKind.publicChannel);
   });
 
+  test('Slack ids are escaped inside the ids this module writes', () {
+    final [t] = fold([
+      said(ts: '18|0:1', threadTs: 'a/b', user: 'U 0%\ud800', inChannel: 'Cé'),
+    ]);
+    final m = t as MessageSaid;
+    expect(m.addressInExternalSystem.value, 'slack:C%00e9/a%002fb');
+    expect(m.containingAddress?.value, 'slack:C%00e9');
+    expect(m.node.author.value, 'slack:$team/U%00200%0025%d800');
+    expect(m.node.source.value, 'C%00e9|18%007c0%003a1');
+    expect(m.key.value, 'message:18%007c0%003a1');
+    // The reply goes to the ids themselves, unescaped.
+    expect(replyTo(m), 'Cé/a/b');
+  });
+
   test('a reply is said, and answered, in the thread it replies in', () {
     final [_, t] = fold([
       said(ts: '1800000001.000100'),

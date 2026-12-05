@@ -18,6 +18,7 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
 import 'package:is_slack_relay/is_slack_relay.dart'
     show SlackChannelId, SlackTs;
 
+import 'slack_id_segment.dart';
 import 'slack_reply_endpoint.dart';
 
 /// The `chat.postMessage` requests that post a reply in a Slack
@@ -73,10 +74,21 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     ];
   }
 
+  /// [Ran] with the message's id, its ts as a [slackIdSegment], which every
+  /// ts Slack issues today is unchanged by.
   @override
-  Outcome<ServerAssignedMessageId> posted(
-    WebResponse response,
-  ) => switch (response) {
+  Outcome<ServerAssignedMessageId> posted(WebResponse response) =>
+      switch (_postedTs(response)) {
+        // A segment is never empty and holds no whitespace.
+        Ran(output: final ts) => Ran(
+          ServerAssignedMessageId.parse(slackIdSegment(ts))!,
+        ),
+        NothingRan(:final why) => NothingRan(why),
+        StoppedPartway(:final why) => StoppedPartway(why: why, done: null),
+      };
+
+  /// What [response] says was posted: the ts Slack gave the message.
+  static Outcome<SlackTs> _postedTs(WebResponse response) => switch (response) {
     // Slack's rate limit refuses the request before reading it.
     WebResponse(status: 429) => NothingRan(
       'Slack rate-limited the message: ${response.refusedBecause ?? '429'}',
@@ -121,10 +133,9 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     Outcome<List<SourceMessageId>> stopped(String why) =>
         StoppedPartway(why: why, done: ids.isEmpty ? null : ids);
     for (final response in responses) {
-      switch (posted(response)) {
+      switch (_postedTs(response)) {
         case Ran(output: final ts):
-          // A server-assigned id is never empty, so it is always a ts.
-          ids.add(slackSourceMessageId(channel, SlackTs.parse(ts.value)!));
+          ids.add(slackSourceMessageId(channel, ts));
         case NothingRan(:final why):
           return ids.isEmpty ? NothingRan(why) : stopped(why);
         case StoppedPartway(:final why):
@@ -187,9 +198,7 @@ sealed class _SlackAnswer {
       if (!answer.boolean('ok')) {
         return _Refused(answer.stringOrNull('error') ?? 'no error named');
       }
-      return switch (ServerAssignedMessageId.parse(
-        answer.stringOrNull('ts') ?? '',
-      )) {
+      return switch (SlackTs.parse(answer.stringOrNull('ts') ?? '')) {
         final ts? => _Posted(ts),
         null => null,
       };
@@ -201,7 +210,7 @@ sealed class _SlackAnswer {
 
 final class _Posted extends _SlackAnswer {
   const _Posted(this.ts);
-  final ServerAssignedMessageId ts;
+  final SlackTs ts;
 }
 
 final class _Refused extends _SlackAnswer {

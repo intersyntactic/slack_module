@@ -144,8 +144,13 @@ void main() {
     });
 
     test('ok with a ts of any form ran: Slack\'s ts is opaque', () {
-      final o = writer.posted(ok('{"ok":true,"ts":"soon"}'));
-      expect((o as Ran<ServerAssignedMessageId>).output.value, 'soon');
+      for (final (ts, id) in [
+        ('soon', 'soon'),
+        ('1800000002 000200', '1800000002%0020000200'),
+      ]) {
+        final o = writer.posted(ok('{"ok":true,"ts":"$ts"}'));
+        expect((o as Ran<ServerAssignedMessageId>).output.value, id);
+      }
     });
 
     test('ok:false is Slack saying nothing posted', () {
@@ -163,7 +168,7 @@ void main() {
         const WebResponse(status: 200),
         ok('not json'),
         ok('{"ok":true}'),
-        ok('{"ok":true,"ts":"1800000002 000200"}'),
+        ok('{"ok":true,"ts":""}'),
         ok('{"ts":"1800000002.000200"}'),
       ]) {
         final o = writer.posted(r);
