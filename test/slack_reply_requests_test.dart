@@ -5,11 +5,7 @@ import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 import 'package:is_shapes/is_shapes.dart' show TrajectoryId;
 import 'package:is_shapes/testing.dart' show fixtureEntryId;
 import 'package:is_slack_module/is_slack_module.dart'
-    show
-        SlackChannelId,
-        SlackMessageTimestamp,
-        SlackReplyRequests,
-        slackReplyEndpoint;
+    show SlackChannelId, SlackReplyRequests, SlackTs, slackReplyEndpoint;
 import 'package:test/test.dart';
 
 /// The wire contract with Slack's `chat.postMessage`: what is sent, and
@@ -19,7 +15,7 @@ void main() {
   final trajectory = TrajectoryId.startedBy(fixtureEntryId('seed'));
   final inThread = slackReplyEndpoint(
     SlackChannelId.parse('C0DEPLOYS')!,
-    thread: SlackMessageTimestamp.parse('1800000001.000100'),
+    thread: SlackTs.parse('1800000001.000100'),
   );
   final inDm = slackReplyEndpoint(SlackChannelId.parse('D0ADA')!);
 
@@ -162,7 +158,7 @@ void main() {
         const WebResponse(status: 200),
         ok('not json'),
         ok('{"ok":true}'),
-        ok('{"ok":true,"ts":"soon"}'),
+        ok('{"ok":true,"ts":"1800000002 000200"}'),
         ok('{"ts":"1800000002.000200"}'),
       ]) {
         final o = writer.posted(r);

@@ -15,6 +15,8 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
         SourceMessageId;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show Origin, WebPath;
+import 'package:is_slack_relay/is_slack_relay.dart'
+    show SlackChannelId, SlackTs;
 
 import 'slack_reply_endpoint.dart';
 
@@ -107,7 +109,7 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     RepliesWithPinnedBodyFields to,
     List<WebResponse> responses,
   ) {
-    final channel = to.pinned.mustEqual['channel'];
+    final channel = SlackChannelId.parse(to.pinned.mustEqual['channel'] ?? '');
     if (channel == null) {
       return const StoppedPartway(
         why: 'the reply endpoint names no Slack channel',
@@ -121,7 +123,10 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     for (final response in responses) {
       switch (posted(response)) {
         case Ran(output: final ts):
-          final id = slackSourceMessageId(channel, ts.value);
+          final id = switch (SlackTs.parse(ts.value)) {
+            final ts? => slackSourceMessageId(channel, ts),
+            null => null,
+          };
           if (id == null) return stopped('no message id for $channel|$ts');
           ids.add(id);
         case NothingRan(:final why):
@@ -186,10 +191,10 @@ sealed class _SlackAnswer {
       if (!answer.boolean('ok')) {
         return _Refused(answer.stringOrNull('error') ?? 'no error named');
       }
-      return switch (SlackMessageTimestamp.parse(
+      return switch (ServerAssignedMessageId.parse(
         answer.stringOrNull('ts') ?? '',
       )) {
-        final ts? => _Posted(ServerAssignedMessageId.parse(ts.value)!),
+        final ts? => _Posted(ts),
         null => null,
       };
     } on FormatException {

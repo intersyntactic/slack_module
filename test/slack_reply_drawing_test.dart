@@ -24,8 +24,8 @@ void main() {
   final endpoint = jsonEncode(
     encodeReplyEndpoint(
       slackReplyEndpoint(
-        SlackChannelId.parse(channel)!,
-        thread: SlackMessageTimestamp.parse('1800000001.000100'),
+        relay.SlackChannelId.parse(channel)!,
+        thread: relay.SlackTs.parse('1800000001.000100'),
       ),
     ),
   );
@@ -96,25 +96,25 @@ void main() {
     // Our bot's post of that message comes back from Slack, then a ✅ on it.
     final events = <relay.SlackEvent>[
       relay.SlackMessage(
-        workspace: 'T0TEAM',
-        channel: channel,
-        threadTs: '1800000001.000100',
-        rawThreadTs: '1800000001.000100',
-        user: ourBot,
-        botId: 'B0BOT',
+        workspace: relay.SlackWorkspaceId.parse('T0TEAM')!,
+        channel: relay.SlackChannelId.parse(channel)!,
+        threadTs: relay.SlackTs.parse('1800000001.000100')!,
+        rawThreadTs: relay.SlackTs.parse('1800000001.000100'),
+        user: relay.SlackUserId.parse(ourBot),
+        botId: relay.SlackBotId.parse('B0BOT'),
         text: 'step 2: Bea, did the email arrive?',
-        eventTs: '1800000002.000200',
+        eventTs: relay.SlackTs.parse('1800000002.000200'),
         channelType: relay.SlackChannelType.channel,
-        deliveredForUser: ourBot,
+        deliveredForUser: relay.SlackUserId.parse(ourBot),
       ),
       relay.SlackReactionAdded(
-        workspace: 'T0TEAM',
-        channel: channel,
-        user: 'U0BEA',
-        reaction: 'white_check_mark',
-        targetTs: '1800000002.000200',
-        eventTs: '1800000003.000300',
-        deliveredForUser: ourBot,
+        workspace: relay.SlackWorkspaceId.parse('T0TEAM')!,
+        channel: relay.SlackChannelId.parse(channel)!,
+        user: relay.SlackUserId.parse('U0BEA')!,
+        reaction: relay.SlackReactionName.parse('white_check_mark')!,
+        targetTs: relay.SlackTs.parse('1800000002.000200')!,
+        eventTs: relay.SlackTs.parse('1800000003.000300')!,
+        deliveredForUser: relay.SlackUserId.parse(ourBot),
       ),
     ];
     final translator = SlackEventTranslator(

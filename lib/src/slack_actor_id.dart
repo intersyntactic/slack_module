@@ -12,23 +12,51 @@
 library;
 
 import 'package:is_shapes/is_shapes.dart';
+import 'package:is_slack_relay/is_slack_relay.dart'
+    show SlackBotId, SlackEnterpriseId, SlackUserId, SlackWorkspaceId;
+
+/// Who an actor id names inside its workspace or org: a user, person or bot
+/// user alike, or a bot by its bot id, for a webhook's post that names no
+/// user.
+sealed class SlackMember {
+  const SlackMember();
+}
+
+/// A Slack user, a person or a bot user.
+final class SlackUserMember extends SlackMember {
+  const SlackUserMember(this.id);
+  final SlackUserId id;
+
+  @override
+  String toString() => '$id';
+}
+
+/// A bot known only by its bot id.
+final class SlackBotMember extends SlackMember {
+  const SlackBotMember(this.id);
+  final SlackBotId id;
+
+  @override
+  String toString() => '$id';
+}
 
 final class SlackActorId {
   const SlackActorId._();
 
-  /// A Slack user in an ordinary (non-Grid) workspace. [workspaceId] is
-  /// Slack's `team_id` payload field (legacy name from Slack's early days;
-  /// `T...` prefix).
-  static ActorId forWorkspace({
-    required String workspaceId,
-    required String userId,
-  }) => ActorId.parse('slack:$workspaceId/$userId')!;
+  /// [member] of an ordinary (non-Grid) workspace. [workspaceId] is Slack's
+  /// `team_id` payload field. Null when Slack's ids hold a character an
+  /// actor id can't, such as a space: Slack's ids are opaque, so it can.
+  static ActorId? forWorkspace({
+    required SlackWorkspaceId workspaceId,
+    required SlackMember member,
+  }) => ActorId.parse('slack:$workspaceId/$member');
 
-  /// A Slack user in an Enterprise Grid org. [enterpriseId] is Slack's
-  /// `enterprise_id` payload field (`E...` prefix). Use this instead of
-  /// [forWorkspace] whenever the event carries an `enterprise_id`.
-  static ActorId forGrid({
-    required String enterpriseId,
-    required String userId,
-  }) => ActorId.parse('slack:$enterpriseId/$userId')!;
+  /// [member] of an Enterprise Grid org. [enterpriseId] is Slack's
+  /// `enterprise_id` payload field. Use this instead of [forWorkspace]
+  /// whenever the event carries an `enterprise_id`. Null as for
+  /// [forWorkspace].
+  static ActorId? forGrid({
+    required SlackEnterpriseId enterpriseId,
+    required SlackMember member,
+  }) => ActorId.parse('slack:$enterpriseId/$member');
 }
