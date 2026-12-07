@@ -1,16 +1,21 @@
-import 'dart:convert';
-
 import 'package:checked_json/checked_json.dart' show JsonObject;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart'
     show NothingRan, Outcome, Ran, StoppedPartway;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
-    show BodyToKeep, Method, ProposedRequest, TextBody, WebResponse;
+    show
+        RedirectNotFollowedResponse,
+        ResponseStatus,
+        SuccessfulResponse,
+        TextBody,
+        UnsuccessfulResponse,
+        WebResponse;
 import 'package:is_airlock_api/is_airlock_api.dart'
     show TrajectoryId, WritesPinnedBodyReplyRequests;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show
         RepliesWithPinnedBodyFields,
         ReplyContent,
+        ReplyText,
         ServerAssignedMessageId,
         SourceMessageId;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
@@ -21,7 +26,7 @@ import 'package:is_slack_relay/is_slack_relay.dart'
 import 'slack_id_segment.dart';
 import 'slack_reply_endpoint.dart';
 
-/// The `chat.postMessage` requests that post a reply in a Slack
+/// The text of each `chat.postMessage` that posts a reply in a Slack
 /// conversation, and what each one posted. Pure: no token, no sending.
 ///
 /// The text is escaped, so `<!channel>` or `<@U…>` in a reply is shown as
@@ -41,13 +46,14 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     (origin: slackReplyOrigin, path: slackPostMessagePath),
   };
 
-  /// The requests that post [content] in [to]'s conversation. Each body is
-  /// [to]'s pinned fields as pinned, so it names that conversation and no
-  /// other, plus `text`: [content]'s escaped (`&`, `<`, `>`), so it differs
-  /// from the decided text exactly where the decided text would have
-  /// mentioned someone or the channel: escaping only takes that power away.
+  /// The text of each message that posts [content] in [to]'s conversation,
+  /// in order. The airlock puts each in a body with [to]'s pinned fields
+  /// and nothing else. Each is [content]'s text escaped (`&`, `<`, `>`), so
+  /// it differs from the decided text exactly where the decided text would
+  /// have mentioned someone or the channel: escaping only takes that power
+  /// away.
   @override
-  List<ProposedRequest> draw(
+  List<ReplyText> draw(
     RepliesWithPinnedBodyFields to,
     TrajectoryId trajectory,
     ReplyContent content,
@@ -61,17 +67,7 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
         pieces.addAll(_split(_escaped(footer.value)));
       }
     }
-    return [
-      for (final text in pieces)
-        ProposedRequest(
-          to.origin,
-          method: Method.post,
-          path: to.path,
-          headers: const {'content-type': 'application/json; charset=utf-8'},
-          body: jsonEncode({...to.pinned.mustEqual, 'text': text}),
-          keep: BodyToKeep.text,
-        ),
-    ];
+    return [for (final text in pieces) ?ReplyText.parse(text)];
   }
 
   /// [Ran] with the message's id, its ts as a [SlackIdSegment], which every
@@ -97,23 +93,33 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
   /// What [response] says was posted: the ts Slack gave the message.
   static Outcome<SlackTs> _postedTs(WebResponse response) => switch (response) {
     // Slack's rate limit refuses the request before reading it.
-    WebResponse(status: 429) => NothingRan(
-      'Slack rate-limited the message: ${response.refusedBecause ?? '429'}',
-    ),
-    WebResponse(status: >= 200 && < 300, body: TextBody(:final text)) =>
+    UnsuccessfulResponse(
+      status: ResponseStatus(code: 429),
+      refusedBecause: final why,
+    ) =>
+      NothingRan('Slack rate-limited the message: ${why ?? '429'}'),
+    SuccessfulResponse(:final status, body: TextBody(:final text)) =>
       switch (_SlackAnswer.parse(text)) {
         _Posted(:final ts) => Ran(ts),
         _Refused(:final error) => NothingRan('Slack refused: $error'),
         null => StoppedPartway(
-          why: 'Slack answered ${response.status} with no answer to read',
+          why: 'Slack answered $status with no answer to read',
           done: null,
         ),
       },
-    _ => StoppedPartway(
-      why:
-          'Slack answered ${response.status}'
-          '${response.refusedBecause == null ? '' : ': ${response.refusedBecause}'}'
-          ', so the message may have posted',
+    SuccessfulResponse(:final status) => StoppedPartway(
+      why: 'Slack answered $status with no body kept',
+      done: null,
+    ),
+    UnsuccessfulResponse(:final status, refusedBecause: final why) =>
+      StoppedPartway(
+        why:
+            'Slack answered $status${why == null ? '' : ': $why'}, so the '
+            'message may have posted',
+        done: null,
+      ),
+    RedirectNotFollowedResponse(:final status) => StoppedPartway(
+      why: 'Slack answered $status, a redirect, so the message may have posted',
       done: null,
     ),
   };
@@ -128,7 +134,9 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     RepliesWithPinnedBodyFields to,
     List<WebResponse> responses,
   ) {
-    final channel = SlackChannelId.parse(to.pinned.mustEqual['channel'] ?? '');
+    final channel = SlackChannelId.parse(
+      to.pinned.pinned(slackChannelField) ?? '',
+    );
     if (channel == null) {
       return const StoppedPartway(
         why: 'the reply endpoint names no Slack channel',

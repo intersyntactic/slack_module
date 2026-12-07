@@ -1,5 +1,9 @@
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show PinnedBodyFields, RepliesWithPinnedBodyFields, SourceMessageId;
+    show
+        BodyFieldName,
+        PinnedBodyFields,
+        RepliesWithPinnedBodyFields,
+        SourceMessageId;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show Origin, WebPath;
 import 'package:is_slack_relay/is_slack_relay.dart'
@@ -26,20 +30,31 @@ SourceMessageId? slackSourceMessageId(SlackChannelId channel, SlackTs ts) =>
       '${SlackIdSegment.ofChannel(channel)}|${SlackIdSegment.ofTs(ts)}',
     );
 
+/// `chat.postMessage`'s field naming the conversation.
+final slackChannelField = BodyFieldName.parse('channel')!;
+
+/// `chat.postMessage`'s field naming the thread.
+final slackThreadField = BodyFieldName.parse('thread_ts')!;
+
+/// `chat.postMessage`'s field holding the message's text.
+final slackTextField = BodyFieldName.parse('text')!;
+
 /// A reply in [channel], in [thread] when there is one: `chat.postMessage`
-/// with `channel`, and `thread_ts` for a thread, pinned, and `text` the only
-/// other field allowed. Allowing only `text` refuses every field that would
-/// reach past the pin or the text's escaping, such as `reply_broadcast`,
-/// `blocks`, `link_names` or `username`, and, for a reply with no thread,
-/// a `thread_ts` that would put it in someone else's.
+/// with `channel`, and `thread_ts` for a thread, pinned, and the text in
+/// `text`. The airlock sends those fields and nothing else, so no reply
+/// carries a field that would reach past the pin or the text's escaping,
+/// such as `reply_broadcast`, `blocks`, `link_names` or `username`, nor,
+/// for a reply with no thread, a `thread_ts` that would put it in someone
+/// else's.
 RepliesWithPinnedBodyFields slackReplyEndpoint(
   SlackChannelId channel, {
   SlackTs? thread,
 }) => RepliesWithPinnedBodyFields.at(
   origin: slackReplyOrigin,
   path: slackPostMessagePath,
-  pinned: PinnedBodyFields.allowingOnly(
-    {'channel': '$channel', 'thread_ts': ?thread?.toString()},
-    otherFields: const {'text'},
-  )!,
+  // Two fixed field names, neither the text field, so pinning takes them.
+  pinned: PinnedBodyFields.pinning({
+    slackChannelField: '$channel',
+    slackThreadField: ?thread?.toString(),
+  }, textField: slackTextField)!,
 )!;
