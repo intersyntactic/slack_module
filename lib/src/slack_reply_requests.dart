@@ -74,18 +74,25 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     ];
   }
 
-  /// [Ran] with the message's id, its ts as a [slackIdSegment], which every
+  /// [Ran] with the message's id, its ts as a [SlackIdSegment], which every
   /// ts Slack issues today is unchanged by.
   @override
   Outcome<ServerAssignedMessageId> posted(WebResponse response) =>
       switch (_postedTs(response)) {
-        // A segment is never empty and holds no whitespace.
-        Ran(output: final ts) => Ran(
-          ServerAssignedMessageId.parse(slackIdSegment(ts))!,
-        ),
+        Ran(output: final ts) => switch (ServerAssignedMessageId.parse(
+          '${SlackIdSegment.ofTs(ts)}',
+        )) {
+          final id? => Ran(id),
+          null => const StoppedPartway(why: _unnamed, done: null),
+        },
         NothingRan(:final why) => NothingRan(why),
         StoppedPartway(:final why) => StoppedPartway(why: why, done: null),
       };
+
+  /// Why a message Slack posted has no id: its ts is too long to name it by.
+  static const _unnamed =
+      'Slack posted the message with a ts too long to '
+      'name it by';
 
   /// What [response] says was posted: the ts Slack gave the message.
   static Outcome<SlackTs> _postedTs(WebResponse response) => switch (response) {
@@ -135,7 +142,9 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     for (final response in responses) {
       switch (_postedTs(response)) {
         case Ran(output: final ts):
-          ids.add(slackSourceMessageId(channel, ts));
+          final id = slackSourceMessageId(channel, ts);
+          if (id == null) return stopped(_unnamed);
+          ids.add(id);
         case NothingRan(:final why):
           return ids.isEmpty ? NothingRan(why) : stopped(why);
         case StoppedPartway(:final why):
