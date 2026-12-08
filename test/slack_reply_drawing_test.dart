@@ -18,8 +18,9 @@ const ourBot = 'U0BOT';
 const trajectory =
     '0101010101010101010101010101010101010101010101010101010101010101';
 
-/// slack-reply-drawing's contract with the loop that runs it: the requests
-/// it prints for a reply, and the ids it reads back from what they posted.
+/// slack-reply-drawing's contract with the loop that runs it: the text of
+/// each message it prints for a reply, and the ids it reads back from what
+/// they posted.
 void main() {
   final endpoint = jsonEncode(
     encodeReplyEndpoint(
@@ -171,12 +172,13 @@ void main() {
         'pathPrefix': '/amer/v3/conversations/a/',
       },
     });
-    final (code, out, _) = await run([
+    final (code, out, err) = await run([
       'posted',
       '--reply-endpoint',
       teams,
     ], '[]');
     expect((code, out), (64, ''));
+    expect(err, contains('is not a Slack conversation'));
   });
 
   test('no text to say is refused, printing nothing', () async {

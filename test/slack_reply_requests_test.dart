@@ -133,6 +133,16 @@ void main() {
       expect((o as NothingRan).why, contains('channel_not_found'));
     });
 
+    test('an error Slack says may follow part of the work may have posted', () {
+      for (final error in ['internal_error', 'fatal_error']) {
+        final o = writer.posted(ok('{"ok":false,"error":"$error"}'));
+        expect(switch (o) {
+          StoppedPartway(:final why, done: null) => why,
+          _ => null,
+        }, contains(error));
+      }
+    });
+
     test('a rate limit refused it', () {
       expect(
         writer.posted(UnsuccessfulResponse(status(429))),

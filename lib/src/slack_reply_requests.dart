@@ -105,6 +105,10 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
       switch (_SlackAnswer.parse(text)) {
         _Posted(:final ts) => Ran(ts),
         _Refused(:final error) => NothingRan('Slack refused: $error'),
+        _FailedPartway(:final error) => StoppedPartway(
+          why: 'Slack answered ${error.wire}, so the message may have posted',
+          done: null,
+        ),
         null => StoppedPartway(
           why: 'Slack answered $status with no answer to read',
           done: null,
@@ -217,7 +221,11 @@ sealed class _SlackAnswer {
     try {
       final answer = JsonObject.decode(body);
       if (!answer.boolean('ok')) {
-        return _Refused(answer.stringOrNull('error') ?? 'no error named');
+        final error = answer.stringOrNull('error');
+        return switch (_ErrorAfterPartOfTheWork.parse(error)) {
+          final partway? => _FailedPartway(partway),
+          null => _Refused(error ?? 'no error named'),
+        };
       }
       return switch (SlackTs.parse(answer.stringOrNull('ts') ?? '')) {
         final ts? => _Posted(ts),
@@ -234,7 +242,31 @@ final class _Posted extends _SlackAnswer {
   final SlackTs ts;
 }
 
+/// Slack said no, and posted nothing.
 final class _Refused extends _SlackAnswer {
   const _Refused(this.error);
   final String error;
+}
+
+/// Slack said no with an error it documents as possibly coming after part
+/// of the work was done, so the message may have posted.
+final class _FailedPartway extends _SlackAnswer {
+  const _FailedPartway(this.error);
+  final _ErrorAfterPartOfTheWork error;
+}
+
+/// The `chat.postMessage` errors Slack documents with "It's possible some
+/// aspect of the operation succeeded before the error was raised."
+enum _ErrorAfterPartOfTheWork {
+  internalError('internal_error'),
+  fatalError('fatal_error');
+
+  const _ErrorAfterPartOfTheWork(this.wire);
+
+  /// The error as Slack writes it.
+  final String wire;
+
+  /// The case Slack writes as [error]; null when it is none of them.
+  static _ErrorAfterPartOfTheWork? parse(String? error) =>
+      values.where((e) => e.wire == error).firstOrNull;
 }

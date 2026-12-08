@@ -46,8 +46,9 @@ const usage =
     '< text\n'
     '       slack-reply-drawing posted --reply-endpoint JSON < responses';
 
+// exitCode, not exit(): the VM then exits after stdout has flushed.
 Future<void> main(List<String> args) async =>
-    exit(await run(args, input: stdin, out: stdout, err: stderr));
+    exitCode = await run(args, input: stdin, out: stdout, err: stderr);
 
 /// What the program is asked for: the requests for a reply, or, given
 /// their responses, what they posted.
