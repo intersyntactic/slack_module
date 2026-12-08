@@ -293,10 +293,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_slack_relay
-      sha256: "90aeb04f231ee526edd0bfc5d341a8e1609d1e154948c1fe0430e54904d014bb"
+      sha256: c9706b1067b8af4fdf2e0b932644475f25eaeb8cf51b401cffd5ab477eaa9328
       url: "https://pub.dev"
     source: hosted
-    version: "0.18.0"
+    version: "0.18.1"
   is_web_address_vocabulary:
     dependency: "direct main"
     description:
