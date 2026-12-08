@@ -49,9 +49,11 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
   /// The text of each message that posts [content] in [to]'s conversation,
   /// in order. The airlock puts each in a body with [to]'s pinned fields
   /// and nothing else. Each is [content]'s text escaped (`&`, `<`, `>`), so
-  /// it differs from the decided text exactly where the decided text would
-  /// have mentioned someone or the channel: escaping only takes that power
-  /// away.
+  /// it differs from the decided text where the decided text would have
+  /// mentioned someone or the channel: escaping only takes that power away.
+  /// A piece that [ReplyText.parse] calls blank (whitespace or format
+  /// characters such as U+200B only) is not sent, so the only other text
+  /// lost is text nobody can see.
   @override
   List<ReplyText> draw(
     RepliesWithPinnedBodyFields to,
@@ -67,6 +69,7 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
         pieces.addAll(_split(_escaped(footer.value)));
       }
     }
+    // _split keeps no blank piece and a footer only adds text, so none drops.
     return [for (final text in pieces) ?ReplyText.parse(text)];
   }
 
@@ -168,7 +171,8 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;');
 
-  /// [text] in pieces of at most [piece] code units, none of them blank.
+  /// [text] in pieces of at most [piece] code units, none of them blank as
+  /// [ReplyText.parse] means it.
   static List<String> _split(String text) {
     final pieces = <String>[];
     var rest = text;
@@ -181,7 +185,7 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     pieces.add(rest);
     return [
       for (final p in pieces)
-        if (p.trim().isNotEmpty) p,
+        if (ReplyText.parse(p) != null) p,
     ];
   }
 
