@@ -18,10 +18,13 @@ final slackPostMessagePath = WebPath.parse('/api/chat.postMessage')!;
 /// `<channel>|<ts>`: the one a message said is given, a reaction names the
 /// message it is on by, and a reply this module posted is known by. The
 /// only place the form is written, so those three can't drift apart. Each
-/// part is a [slackIdSegment], with no `|` or whitespace, so the parse
-/// always succeeds and no two messages share an id.
-SourceMessageId slackSourceMessageId(SlackChannelId channel, SlackTs ts) =>
-    SourceMessageId.parse('${slackIdSegment(channel)}|${slackIdSegment(ts)}')!;
+/// part is a [SlackIdSegment], with no `|` or whitespace, so no two
+/// messages share an id. Null when the id is too long to be a
+/// [SourceMessageId].
+SourceMessageId? slackSourceMessageId(SlackChannelId channel, SlackTs ts) =>
+    SourceMessageId.parse(
+      '${SlackIdSegment.ofChannel(channel)}|${SlackIdSegment.ofTs(ts)}',
+    );
 
 /// A reply in [channel], in [thread] when there is one: `chat.postMessage`
 /// with `channel`, and `thread_ts` for a thread, pinned, and `text` the only

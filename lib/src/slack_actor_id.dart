@@ -9,7 +9,7 @@
 /// kinds are written out because Slack's ids are opaque: nothing in a
 /// workspace id or a user id says which kind it is, so two kinds with the
 /// same characters must still give two actors. Each id is a
-/// [slackIdSegment], so none holds a `/`.
+/// [SlackIdSegment], so none holds a `/`.
 ///
 /// Every Slack-authored `ActorId` the module produces goes through here.
 library;
@@ -43,27 +43,26 @@ final class SlackActorId {
   const SlackActorId._();
 
   /// [member] of an ordinary (non-Grid) workspace. [workspaceId] is Slack's
-  /// `team_id` payload field.
-  static ActorId forWorkspace({
+  /// `team_id` payload field. Null when the actor id grammar refuses it.
+  static ActorId? forWorkspace({
     required SlackWorkspaceId workspaceId,
     required SlackMember member,
-  }) => _of('workspace/${slackIdSegment(workspaceId)}', member);
+  }) => _of('workspace/${SlackIdSegment.ofWorkspace(workspaceId)}', member);
 
   /// [member] of an Enterprise Grid org. [enterpriseId] is Slack's
   /// `enterprise_id` payload field. Use this instead of [forWorkspace]
-  /// whenever the event carries an `enterprise_id`.
-  static ActorId forGrid({
+  /// whenever the event carries an `enterprise_id`. Null when the actor id
+  /// grammar refuses it.
+  static ActorId? forGrid({
     required SlackEnterpriseId enterpriseId,
     required SlackMember member,
-  }) => _of('enterprise/${slackIdSegment(enterpriseId)}', member);
+  }) => _of('enterprise/${SlackIdSegment.ofEnterprise(enterpriseId)}', member);
 
-  // Every part is non-empty printable ASCII, so the actor id grammar always
-  // takes it.
-  static ActorId _of(String authority, SlackMember member) {
+  static ActorId? _of(String authority, SlackMember member) {
     final memberPath = switch (member) {
-      SlackUserMember(:final id) => 'user/${slackIdSegment(id)}',
-      SlackBotMember(:final id) => 'bot/${slackIdSegment(id)}',
+      SlackUserMember(:final id) => 'user/${SlackIdSegment.ofUser(id)}',
+      SlackBotMember(:final id) => 'bot/${SlackIdSegment.ofBot(id)}',
     };
-    return ActorId.parse('slack:$authority/$memberPath')!;
+    return ActorId.parse('slack:$authority/$memberPath');
   }
 }

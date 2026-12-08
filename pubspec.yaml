@@ -5,7 +5,7 @@ description: >
   has credentials for. Follows intersyntactic's "modules live in their own
   repos" shape: this package depends on intersyntactic's public packages,
   not the other way around.
-version: 0.10.0
+version: 0.11.0
 publish_to: none
 
 environment:
