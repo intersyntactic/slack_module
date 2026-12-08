@@ -150,6 +150,17 @@ void main() {
       );
     });
 
+    test('a refused piece is nothing posted only when no piece followed', () {
+      const refused = '{"ok":false,"error":"channel_not_found"}';
+      const posted = '{"ok":true,"ts":"1800000002.000200"}';
+      expect(writer.postedMessages(inThread, [ok(refused)]), isA<NothingRan>());
+      final o = writer.postedMessages(inThread, [ok(refused), ok(posted)]);
+      expect(switch (o) {
+        StoppedPartway(:final why, done: null) => why,
+        _ => null,
+      }, contains('channel_not_found'));
+    });
+
     test('anything it cannot read may have posted', () {
       for (final r in [
         UnsuccessfulResponse(status(500)),

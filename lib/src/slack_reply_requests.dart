@@ -134,9 +134,10 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
   /// What a reply to [to] posted, from the [responses] to its requests in
   /// the order [draw] wrote them: [Ran] with each message's id, as
   /// [slackSourceMessageId] writes it, so a later reaction on one names
-  /// the same id. [NothingRan] when Slack says the first posted nothing, or
-  /// there was no response at all. [StoppedPartway] otherwise, with `done`
-  /// the ids of the messages known posted, null when none is.
+  /// the same id. [NothingRan] when Slack says the first posted nothing and
+  /// no piece was sent after it, or there was no response at all.
+  /// [StoppedPartway] otherwise, with `done` the ids of the messages posted
+  /// before the first that didn't, null when none is.
   Outcome<List<SourceMessageId>> postedMessages(
     RepliesWithPinnedBodyFields to,
     List<WebResponse> responses,
@@ -154,14 +155,17 @@ final class SlackReplyRequests implements WritesPinnedBodyReplyRequests {
     final ids = <SourceMessageId>[];
     Outcome<List<SourceMessageId>> stopped(String why) =>
         StoppedPartway(why: why, done: ids.isEmpty ? null : ids);
-    for (final response in responses) {
+    for (final (i, response) in responses.indexed) {
       switch (_postedTs(response)) {
         case Ran(output: final ts):
           final id = slackSourceMessageId(channel, ts);
           if (id == null) return stopped(_unnamed);
           ids.add(id);
+        // A response after this one means a later piece was sent, and may
+        // have posted.
         case NothingRan(:final why):
-          return ids.isEmpty ? NothingRan(why) : stopped(why);
+          final last = i == responses.length - 1;
+          return ids.isEmpty && last ? NothingRan(why) : stopped(why);
         case StoppedPartway(:final why):
           return stopped(why);
       }
