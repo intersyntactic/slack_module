@@ -18,8 +18,9 @@ const ourBot = 'U0BOT';
 const trajectory =
     '0101010101010101010101010101010101010101010101010101010101010101';
 
-/// slack-reply-drawing's contract with the loop that runs it: the requests
-/// it prints for a reply, and the ids it reads back from what they posted.
+/// slack-reply-drawing's contract with the loop that runs it: the text of
+/// each message it prints for a reply, and the ids it reads back from what
+/// they posted.
 void main() {
   final endpoint = jsonEncode(
     encodeReplyEndpoint(
@@ -41,14 +42,8 @@ void main() {
     return (code, out.toString(), err.toString());
   }
 
-  Future<(int, String, String)> draw(String text) => run([
-    '--reply-endpoint',
-    endpoint,
-    '--sign-in',
-    'agent-slack',
-    '--trajectory',
-    trajectory,
-  ], text);
+  Future<(int, String, String)> draw(String text) =>
+      run(['--reply-endpoint', endpoint, '--trajectory', trajectory], text);
 
   Future<Object?> posted(List<WebResponse> responses) async {
     final (code, out, err) = await run([
@@ -60,31 +55,20 @@ void main() {
     return jsonDecode(out);
   }
 
-  WebResponse ok(String ts) =>
-      WebResponse(status: 200, body: TextBody('{"ok":true,"ts":"$ts"}'));
+  // Each status is parsed from a code in its own class's range.
+  T status<T extends ResponseStatus>(int code) =>
+      ResponseStatus.parse(code)! as T;
 
-  test(
-    'it prints the reply as signed requests that keep their answer',
-    () async {
-      final (code, out, err) = await draw('step 2: Bea, did the email arrive?');
-      expect((code, err), (0, ''));
-      final [r] = [
-        for (final j in jsonDecode(out) as List<Object?>)
-          decodeProposedRequest(j),
-      ];
-      expect(
-        '${r.origin}${r.path.value}',
-        'https://slack.com/api/chat.postMessage',
-      );
-      expect(r.signIn?.name, 'agent-slack');
-      expect(r.keep, BodyToKeep.text);
-      expect(jsonDecode(r.body!), {
-        'channel': channel,
-        'thread_ts': '1800000001.000100',
-        'text': 'step 2: Bea, did the email arrive?',
-      });
-    },
-  );
+  WebResponse answered(String body) =>
+      SuccessfulResponse(status(200), body: TextBody(body));
+
+  WebResponse ok(String ts) => answered('{"ok":true,"ts":"$ts"}');
+
+  test('it prints the reply as the text of each message, escaped', () async {
+    final (code, out, err) = await draw('step 2: <!here> did the email come?');
+    expect((code, err), (0, ''));
+    expect(jsonDecode(out), ['step 2: &lt;!here&gt; did the email come?']);
+  });
 
   test('the id an ask is posted as is the id a reaction on it names', () async {
     final outcome = await posted([ok('1800000002.000200')]);
@@ -150,10 +134,7 @@ void main() {
   );
 
   test('Slack refusing the first message posted nothing', () async {
-    final refused = WebResponse(
-      status: 200,
-      body: TextBody('{"ok":false,"error":"not_in_channel"}'),
-    );
+    final refused = answered('{"ok":false,"error":"not_in_channel"}');
     expect(await posted([refused]), {
       'kind': 'nothingRan',
       'why': contains('not_in_channel'),
@@ -163,10 +144,7 @@ void main() {
   test(
     'a refusal after a message posted stopped partway, keeping its id',
     () async {
-      final refused = WebResponse(
-        status: 200,
-        body: TextBody('{"ok":false,"error":"msg_too_long"}'),
-      );
+      final refused = answered('{"ok":false,"error":"msg_too_long"}');
       expect(await posted([ok('1800000002.000200'), refused]), {
         'kind': 'stoppedPartway',
         'why': contains('msg_too_long'),
@@ -178,7 +156,7 @@ void main() {
   test(
     'an answer it cannot read may have posted, so nothing is known done',
     () async {
-      expect(await posted([const WebResponse(status: 500)]), {
+      expect(await posted([UnsuccessfulResponse(status(500))]), {
         'kind': 'stoppedPartway',
         'why': isA<String>(),
         'done': null,
@@ -194,12 +172,13 @@ void main() {
         'pathPrefix': '/amer/v3/conversations/a/',
       },
     });
-    final (code, out, _) = await run([
+    final (code, out, err) = await run([
       'posted',
       '--reply-endpoint',
       teams,
     ], '[]');
     expect((code, out), (64, ''));
+    expect(err, contains('is not a Slack conversation'));
   });
 
   test('no text to say is refused, printing nothing', () async {

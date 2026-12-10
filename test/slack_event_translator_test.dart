@@ -5,7 +5,11 @@ import 'package:is_annotation_shapes/is_annotation_shapes.dart'
     show ApprovedVerdict, HeldOffVerdict;
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show ConversationKind, RepliesWithPinnedBodyFields, WebReplyEndpoint;
+    show
+        ConversationKind,
+        PinnedBodyFields,
+        RepliesWithPinnedBodyFields,
+        WebReplyEndpoint;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_slack_module/is_slack_module.dart';
@@ -74,26 +78,27 @@ relay.SlackReactionAdded reacted(
 /// null when it names no Slack conversation.
 String? replyTo(AddressedEvent e) => switch (e.replyEndpoint) {
   final RepliesWithPinnedBodyFields to
-      when to == slackReplyEndpointFrom(to.pinned.mustEqual) =>
+      when to == slackReplyEndpointFrom(to.pinned) =>
     [
-      to.pinned.mustEqual['channel'],
-      ?to.pinned.mustEqual['thread_ts'],
+      to.pinned.pinned(slackChannelField),
+      ?to.pinned.pinned(slackThreadField),
     ].join('/'),
   _ => null,
 };
 
-/// The endpoint [slackReplyEndpoint] makes for [fields]' channel and
-/// thread, to check an endpoint is exactly one it makes; null when [fields]
-/// name no Slack channel.
-RepliesWithPinnedBodyFields? slackReplyEndpointFrom(
-  Map<String, String> fields,
-) => switch (relay.SlackChannelId.parse(fields['channel'] ?? '')) {
-  final channel? => slackReplyEndpoint(
-    channel,
-    thread: relay.SlackTs.parse(fields['thread_ts'] ?? ''),
-  ),
-  null => null,
-};
+/// The endpoint [slackReplyEndpoint] makes for [pinned]'s channel and
+/// thread, to check an endpoint is exactly one it makes; null when [pinned]
+/// names no Slack channel.
+RepliesWithPinnedBodyFields? slackReplyEndpointFrom(PinnedBodyFields pinned) =>
+    switch (relay.SlackChannelId.parse(
+      pinned.pinned(slackChannelField) ?? '',
+    )) {
+      final channel? => slackReplyEndpoint(
+        channel,
+        thread: relay.SlackTs.parse(pinned.pinned(slackThreadField) ?? ''),
+      ),
+      null => null,
+    };
 
 /// [bytes] as the docking station hands them over: recorded as the relay
 /// records them and read back from the entry.

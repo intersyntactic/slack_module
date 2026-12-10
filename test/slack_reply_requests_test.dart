@@ -19,7 +19,7 @@ void main() {
   );
   final inDm = slackReplyEndpoint(SlackChannelId.parse('D0ADA')!);
 
-  List<ProposedRequest> draw(
+  List<ReplyText> draw(
     String text, {
     String? footer,
     RepliesWithPinnedBodyFields? to,
@@ -32,25 +32,22 @@ void main() {
     ),
   );
 
-  JsonObject sent(ProposedRequest r) => JsonObject.decode(r.body!);
-
-  bool admits(RepliesWithPinnedBodyFields to, ProposedRequest r) =>
-      to.admitsAddress(r.origin, r.path) &&
-      to.admitsBody(contentType: r.headers['content-type']!, body: r.body!);
+  /// The body the airlock sends for [piece] to [to]: Slack's wire.
+  JsonObject sent(ReplyText piece, {RepliesWithPinnedBodyFields? to}) =>
+      (to ?? inThread).pinned.replyBody(piece);
 
   test('it writes to chat.postMessage on slack.com, and nowhere else', () {
     expect(writer.addresses.map((a) => '${a.origin}${a.path.value}'), [
       'https://slack.com/api/chat.postMessage',
     ]);
+    expect(
+      '${inThread.origin}${inThread.path.value}',
+      'https://slack.com/api/chat.postMessage',
+    );
   });
 
-  test('a reply is one POST the endpoint admits, with no sign-in', () {
+  test('a reply is one body: the channel and thread pinned, and the text', () {
     final [r] = draw('staging passed step 1');
-    expect(admits(inThread, r), isTrue);
-    expect(r.method, Method.post);
-    expect(r.path.value, '/api/chat.postMessage');
-    expect(r.signIn, isNull);
-    expect(r.keep, BodyToKeep.text);
     expect(sent(r).asUncheckedMap(), {
       'channel': 'C0DEPLOYS',
       'thread_ts': '1800000001.000100',
@@ -58,37 +55,12 @@ void main() {
     });
   });
 
-  test('a DM names no thread, and its endpoint admits the reply', () {
+  test('a DM names no thread, and nothing but its channel and text', () {
     final [r] = draw('hi', to: inDm);
-    expect(sent(r).has('thread_ts'), isFalse);
-    expect(admits(inDm, r), isTrue);
-  });
-
-  test('an endpoint admits no field but its pinned ones and text', () {
-    const json = 'application/json';
-    for (final extra in [
-      ',"thread_ts":"1800000009.000900"',
-      ',"reply_broadcast":true',
-      ',"link_names":true',
-      ',"username":"Nick"',
-      ',"blocks":[]',
-    ]) {
-      expect(
-        inDm.admitsBody(
-          contentType: json,
-          body: '{"channel":"D0ADA","text":"hi"$extra}',
-        ),
-        isFalse,
-        reason: extra,
-      );
-    }
-    expect(
-      inDm.admitsBody(
-        contentType: json,
-        body: '{"channel":"D0ADA","text":"hi"}',
-      ),
-      isTrue,
-    );
+    expect(sent(r, to: inDm).asUncheckedMap(), {
+      'channel': 'D0ADA',
+      'text': 'hi',
+    });
   });
 
   test('mentions in the text are shown as written, never pinging', () {
@@ -132,8 +104,11 @@ void main() {
   });
 
   group('posted', () {
+    // Each status is parsed from a code in its own class's range.
+    T status<T extends ResponseStatus>(int code) =>
+        ResponseStatus.parse(code)! as T;
     WebResponse ok(String body) =>
-        WebResponse(status: 200, body: TextBody(body));
+        SuccessfulResponse(status(200), body: TextBody(body));
 
     test('ok with a ts ran', () {
       final o = writer.posted(ok('{"ok":true,"ts":"1800000002.000200"}'));
@@ -158,14 +133,38 @@ void main() {
       expect((o as NothingRan).why, contains('channel_not_found'));
     });
 
+    test('an error Slack says may follow part of the work may have posted', () {
+      for (final error in ['internal_error', 'fatal_error']) {
+        final o = writer.posted(ok('{"ok":false,"error":"$error"}'));
+        expect(switch (o) {
+          StoppedPartway(:final why, done: null) => why,
+          _ => null,
+        }, contains(error));
+      }
+    });
+
     test('a rate limit refused it', () {
-      expect(writer.posted(const WebResponse(status: 429)), isA<NothingRan>());
+      expect(
+        writer.posted(UnsuccessfulResponse(status(429))),
+        isA<NothingRan>(),
+      );
+    });
+
+    test('a refused piece is nothing posted only when no piece followed', () {
+      const refused = '{"ok":false,"error":"channel_not_found"}';
+      const posted = '{"ok":true,"ts":"1800000002.000200"}';
+      expect(writer.postedMessages(inThread, [ok(refused)]), isA<NothingRan>());
+      final o = writer.postedMessages(inThread, [ok(refused), ok(posted)]);
+      expect(switch (o) {
+        StoppedPartway(:final why, done: null) => why,
+        _ => null,
+      }, contains('channel_not_found'));
     });
 
     test('anything it cannot read may have posted', () {
       for (final r in [
-        const WebResponse(status: 500),
-        const WebResponse(status: 200),
+        UnsuccessfulResponse(status(500)),
+        SuccessfulResponse(status(200)),
         ok('not json'),
         ok('{"ok":true}'),
         ok('{"ok":true,"ts":""}'),

@@ -21,9 +21,11 @@ Slack ──▶ slack_relay ──▶ logbook ──▶ docking station ──�
   a verdict on a message the agent showed, or nothing to admit. It decides and sends
   nothing.
 - `slackReplyEndpoint` says where a reply may go: `chat.postMessage` with the
-  channel and thread pinned, so the airlock can refuse a reply aimed anywhere else.
-- `SlackReplyRequests`, run as the `slack-reply-drawing` program, draws a granted
-  reply as that request. The airlock checks it against the pins and sends it.
+  channel and thread pinned and the text in `text`. The airlock builds each
+  request from those fields and nothing else, so no reply can be aimed anywhere else.
+- `SlackReplyRequests`, also run as the `slack-reply-drawing` program, splits a
+  granted reply into the text of each message, escaped so it pings no one, and
+  reads back what each one posted.
 
 Credentials live with the airlock's drivers, not here.
 
