@@ -50,11 +50,11 @@ import 'slack_reply_endpoint.dart';
 /// no thread.
 final class SlackEventTranslator
     implements TranslatesRelayedEvents<SlackEventTranslatorState> {
-  const SlackEventTranslator({this.parse = relay.slackRecordedEvent});
+  const SlackEventTranslator({this.read = relay.readSlackDelivery});
 
-  /// The relay's parse of one recorded delivery's bytes, the same one its
+  /// The relay's read of one recorded delivery's bytes, the same one its
   /// gate runs after checking the signature.
-  final relay.SlackEvent? Function(Uint8List bytes) parse;
+  final relay.SlackDelivery Function(Uint8List bytes) read;
 
   @override
   RelayedEventSource get source => relay.slackEventSource;
@@ -62,15 +62,27 @@ final class SlackEventTranslator
   @override
   SlackEventTranslatorState get start => SlackEventTranslatorState.empty;
 
+  /// [EventUnreadable] for bytes the relay reads as no delivery Slack sends.
+  /// Slack's wire names no version, so no event is [TranslatorBehindRelay].
   @override
-  (SlackEventTranslatorState, TranslatedEvent) step(
+  StepTaken<SlackEventTranslatorState> step(
     SlackEventTranslatorState state,
     RelayedEvent recorded,
   ) {
-    final event = parse(recorded.bytes);
-    if (event == null) return (state, const NothingToAdmit());
-    final next = state.learnt(event);
-    return (next, _translate(event, next) ?? const NothingToAdmit());
+    switch (read(recorded.bytes)) {
+      case relay.SlackDeliveredEvent(:final event):
+        final next = state.learnt(event);
+        return EventTranslated(
+          next,
+          _translate(event, next) ?? const NothingToAdmit(),
+        );
+      case relay.SlackMalformed():
+        return const EventUnreadable();
+      case relay.SlackDeliveredInteraction() ||
+          relay.SlackHandshake() ||
+          relay.SlackNotCovered():
+        return EventTranslated(state, const NothingToAdmit());
+    }
   }
 
   static TranslatedEvent? _translate(

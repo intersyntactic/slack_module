@@ -102,7 +102,8 @@ void main() {
       ),
     ];
     final translator = SlackEventTranslator(
-      parse: (bytes) => events[int.parse(utf8.decode(bytes))],
+      read: (bytes) =>
+          relay.SlackDeliveredEvent(events[int.parse(utf8.decode(bytes))]),
     );
     var state = translator.start;
     TranslatedEvent? last;
@@ -112,10 +113,11 @@ void main() {
         at: DateTime.utc(2026, 11, 28),
         bytes: Uint8List.fromList(utf8.encode('$i')),
       );
-      (state, last) = translator.step(
+      final EventTranslated(state: next, :event) = translator.step(
         state,
         RelayedEvent.read(ObjectId.of(body), kind, body)!,
-      );
+      ) as EventTranslated<SlackEventTranslatorState>;
+      (state, last) = (next, event);
     }
     expect(
       (last! as ShownMessageJudged).to.value,
@@ -156,10 +158,10 @@ void main() {
   test(
     'an answer it cannot read may have posted, so nothing is known done',
     () async {
+      // Outcome's wire writes an unknown `done` as no `done` key.
       expect(await posted([UnsuccessfulResponse(status(500))]), {
         'kind': 'stoppedPartway',
         'why': isA<String>(),
-        'done': null,
       });
     },
   );
