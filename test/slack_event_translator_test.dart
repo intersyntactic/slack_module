@@ -115,14 +115,18 @@ RelayedEvent recorded(List<int> bytes) {
 /// folds them. The bytes recorded name which event they were.
 List<TranslatedEvent> fold(List<relay.SlackEvent> events) {
   final translator = SlackEventTranslator(
-    parse: (bytes) => events[int.parse(utf8.decode(bytes))],
+    read: (bytes) =>
+        relay.SlackDeliveredEvent(events[int.parse(utf8.decode(bytes))]),
   );
   var state = translator.start;
   final out = <TranslatedEvent>[];
   for (var i = 0; i < events.length; i++) {
-    final (next, t) = translator.step(state, recorded(utf8.encode('$i')));
+    final EventTranslated(state: next, :event) = translator.step(
+      state,
+      recorded(utf8.encode('$i')),
+    ) as EventTranslated<SlackEventTranslatorState>;
     state = next;
-    out.add(t);
+    out.add(event);
   }
   return out;
 }
@@ -148,11 +152,30 @@ void main() {
         },
       }),
     );
-    final (_, t) = translator.step(translator.start, recorded(bytes));
-    final m = t as MessageSaid;
+    final step = translator.step(translator.start, recorded(bytes));
+    final m = (step as EventTranslated).event as MessageSaid;
     expect(m.addressInExternalSystem.value, 'slack:$channel/1800000001.000100');
     expect(m.addressedTo?.value, 'slack:workspace/$team/user/$ourBot');
     expect(m.node.text, 'deployed checkout-v2 to staging, needs e2e');
+  });
+
+  test('bytes Slack never sends are unreadable, not nothing to admit', () {
+    const translator = SlackEventTranslator();
+    final step = translator.step(translator.start, recorded(utf8.encode('{')));
+    expect(step, isA<EventUnreadable<SlackEventTranslatorState>>());
+  });
+
+  test('a handshake Slack sends is read, and nothing to admit', () {
+    const translator = SlackEventTranslator();
+    final bytes = utf8.encode(
+      jsonEncode({'type': 'url_verification', 'challenge': 'c0ffee'}),
+    );
+    final step = translator.step(translator.start, recorded(bytes));
+    expect(switch (step) {
+      EventTranslated(:final state, :final event) =>
+        identical(state, translator.start) && event is NothingToAdmit,
+      _ => false,
+    }, isTrue);
   });
 
   test('a channel post is said in its own thread, inside the channel', () {
